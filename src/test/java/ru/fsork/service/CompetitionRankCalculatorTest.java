@@ -18,9 +18,9 @@ import ru.fsork.dto.RatingEntry;
 import ru.fsork.dto.RatingSeries;
 import ru.fsork.dto.RatingSheet;
 
-class ComparativeRankCalculatorTest {
+class CompetitionRankCalculatorTest {
 
-  private final ComparativeRankCalculator calculator = new ComparativeRankCalculator();
+  private final CompetitionRankCalculator calculator = new CompetitionRankCalculator();
 
   @Test
   void statusCoefficientIsReadFromConfig() {

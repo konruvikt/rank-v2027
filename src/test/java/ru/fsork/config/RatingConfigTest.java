@@ -3,6 +3,8 @@ package ru.fsork.config;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.math.BigDecimal;
+import java.util.Map;
+import java.util.NavigableMap;
 import org.junit.jupiter.api.Test;
 
 class RatingConfigTest {
@@ -11,5 +13,38 @@ class RatingConfigTest {
   @Test
   void skipOrDnfPenaltyIsReadFromConfig() {
     assertEquals(0, new BigDecimal("0.02").compareTo(RatingConfig.skipOrDnfPenalty()));
+  }
+
+  // Таблица 3.1 README: 9 и больше → 5 лучших, 7–8 → 4, 5–6 → 3, 3–4 → 2, 1–2 → 1.
+  @Test
+  void comparativeTimeBestCountIsReadFromConfig() {
+    NavigableMap<Integer, Integer> table = RatingConfig.comparativeTimeBestCount();
+
+    assertEquals(1, table.floorEntry(2).getValue());
+    assertEquals(2, table.floorEntry(4).getValue());
+    assertEquals(3, table.floorEntry(6).getValue());
+    assertEquals(4, table.floorEntry(8).getValue());
+    assertEquals(5, table.floorEntry(9).getValue());
+  }
+
+  // Таблица 4.1 README: 9 и больше → 7 лучших в ТР, 7–8 → 6, 6 → 5, 1–5 → все участники.
+  @Test
+  void competitionRankTopCountIsReadFromConfig() {
+    NavigableMap<Integer, Integer> table = RatingConfig.competitionRankTopCount();
+
+    assertEquals(5, table.floorEntry(3).getValue());
+    assertEquals(5, table.floorEntry(6).getValue());
+    assertEquals(6, table.floorEntry(7).getValue());
+    assertEquals(7, table.floorEntry(9).getValue());
+  }
+
+  // Таблица «Ранг возрастной группы» из раздела 4.1 README.
+  @Test
+  void ageGroupRankIsReadFromConfig() {
+    Map<Integer, BigDecimal> table = RatingConfig.ageGroupRank();
+
+    assertEquals(0, new BigDecimal("100").compareTo(table.get(21)));
+    assertEquals(0, new BigDecimal("65").compareTo(table.get(55)));
+    assertEquals(0, new BigDecimal("40").compareTo(table.get(80)));
   }
 }

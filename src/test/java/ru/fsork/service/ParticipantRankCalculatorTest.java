@@ -1,0 +1,154 @@
+package ru.fsork.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import ru.fsork.dto.AgeGroup;
+import ru.fsork.dto.GroupResults;
+import ru.fsork.dto.ParticipantResult;
+import ru.fsork.dto.ParticipantStatus;
+import ru.fsork.dto.RatingEntry;
+import ru.fsork.dto.RatingSeries;
+import ru.fsork.dto.RatingSheet;
+
+class ParticipantRankCalculatorTest {
+
+  private static final BigDecimal SEPARATE_START_K = new BigDecimal("0.15");
+  private static final BigDecimal MASS_START_K = new BigDecimal("0.30");
+
+  private final ParticipantRankCalculator calculator = new ParticipantRankCalculator();
+
+  // Один финишировавший: t_сравнит = его время, S = 1, Rсор из таблицы для 12 лет = 50 → Ri = 50.
+  @Test
+  void singleFinisherGetsComparativeRank() {
+    GroupResults group = group(AgeGroup.M12, List.of(finished("p1", 1, 600)));
+
+    List<RatingEntry> result = calculator.calculate(group, sheet(), SEPARATE_START_K);
+
+    assertEquals(1, result.size());
+    assertRank(new BigDecimal("50.00"), result.get(0));
+  }
+
+  // Два финишировавших, Rсор из таблицы для 18 лет = 80, t_сравнит = лучший = 600 с (X = 1), N = 2.
+  // Лучший: 600/600 × 80 × 1 = 80,00. Второй (S = 2, k = 0,15): 600/660 × 80 × (1 − 0,15 × 1/1) = 61,82.
+  @Test
+  void placeOfParticipantReducesRankBySeparateStartCoefficient() {
+    GroupResults group = group(AgeGroup.M18, List.of(finished("p1", 1, 600), finished("p2", 2, 660)));
+
+    List<RatingEntry> result = calculator.calculate(group, sheet(), SEPARATE_START_K);
+
+    assertRank(new BigDecimal("80.00"), find(result, "p1"));
+    assertRank(new BigDecimal("61.82"), find(result, "p2"));
+  }
+
+  // То же, что выше, но общий старт (k = 0,30): 600/660 × 80 × (1 − 0,30) = 50,91.
+  @Test
+  void massStartUsesStrongerPlaceReduction() {
+    GroupResults group = group(AgeGroup.M18, List.of(finished("p1", 1, 600), finished("p2", 2, 660)));
+
+    List<RatingEntry> result = calculator.calculate(group, sheet(), MASS_START_K);
+
+    assertRank(new BigDecimal("50.91"), find(result, "p2"));
+  }
+
+  // Девять финишировавших: X = 5 лучших (600..640), t_сравнит = 620. Лидер: 620/600 × 80 = 82,67.
+  @Test
+  void comparativeTimeUsesFiveBestWhenNineFinished() {
+    List<ParticipantResult> participants = new ArrayList<>();
+    for (int place = 1; place <= 9; place++) {
+      participants.add(finished("p" + place, place, 590 + place * 10));
+    }
+    GroupResults group = group(AgeGroup.M18, participants);
+
+    List<RatingEntry> result = calculator.calculate(group, sheet(), SEPARATE_START_K);
+
+    assertRank(new BigDecimal("82.67"), find(result, "p1"));
+  }
+
+  // Не стартовавший и снятый не входят в N и не получают Ri: N = 2, поэтому у p2 по-прежнему 61,82.
+  @Test
+  void didNotStartAndDnfAreExcludedFromCountAndResult() {
+    List<ParticipantResult> participants = List.of(
+        finished("p1", 1, 600),
+        finished("p2", 2, 660),
+        new ParticipantResult("dnf", "Имя", "Фамилия", ParticipantStatus.DNF, null, null),
+        new ParticipantResult("dns", "Имя", "Фамилия", ParticipantStatus.DID_NOT_START, null, null));
+    GroupResults group = group(AgeGroup.M18, participants);
+
+    List<RatingEntry> result = calculator.calculate(group, sheet(), SEPARATE_START_K);
+
+    assertEquals(2, result.size());
+    assertRank(new BigDecimal("61.82"), find(result, "p2"));
+  }
+
+  // Rсор считается через CompetitionRankCalculator по ТР: один участник с ТР 42 → Rсор = 42 × 1,03 = 43,26.
+  @Test
+  void comparativeRankIsTakenFromCompetitionRankCalculator() {
+    GroupResults group = group(AgeGroup.M18, List.of(finished("p1", 1, 600)));
+    RatingSheet sheet = new RatingSheet(RatingSeries.FOREST, List.of(
+        new RatingEntry("p1", "Имя", "Фамилия", AgeGroup.M18, new BigDecimal("42"))));
+
+    List<RatingEntry> result = calculator.calculate(group, sheet, SEPARATE_START_K);
+
+    assertRank(new BigDecimal("43.26"), result.get(0));
+  }
+
+  @Test
+  void groupWithoutFinishersGetsNoRanks() {
+    GroupResults group = group(AgeGroup.M18, List.of(
+        new ParticipantResult("dns", "Имя", "Фамилия", ParticipantStatus.DID_NOT_START, null, null)));
+
+    List<RatingEntry> result = calculator.calculate(group, sheet(), SEPARATE_START_K);
+
+    assertEquals(List.of(), result);
+  }
+
+  @Test
+  void coefficientOutOfRangeIsRejected() {
+    GroupResults group = group(AgeGroup.M18, List.of(finished("p1", 1, 600)));
+
+    assertThrows(IllegalArgumentException.class,
+        () -> calculator.calculate(group, sheet(), new BigDecimal("-0.1")));
+    assertThrows(IllegalArgumentException.class,
+        () -> calculator.calculate(group, sheet(), new BigDecimal("1.5")));
+  }
+
+  @Test
+  void nullArgumentsAreRejected() {
+    GroupResults group = group(AgeGroup.M18, List.of(finished("p1", 1, 600)));
+
+    assertThrows(NullPointerException.class, () -> calculator.calculate(null, sheet(), SEPARATE_START_K));
+    assertThrows(NullPointerException.class, () -> calculator.calculate(group, null, SEPARATE_START_K));
+    assertThrows(NullPointerException.class, () -> calculator.calculate(group, sheet(), null));
+  }
+
+  private static void assertRank(BigDecimal expected, RatingEntry entry) {
+    assertEquals(0, expected.compareTo(entry.currentRank()),
+        () -> "Ожидался Ri = " + expected + ", получен " + entry.currentRank());
+  }
+
+  private static RatingEntry find(List<RatingEntry> entries, String participantId) {
+    return entries.stream()
+        .filter(entry -> entry.participantId().equals(participantId))
+        .findFirst()
+        .orElseThrow();
+  }
+
+  private static GroupResults group(AgeGroup ageGroup, List<ParticipantResult> participants) {
+    return new GroupResults(ageGroup, participants);
+  }
+
+  private static RatingSheet sheet() {
+    return new RatingSheet(RatingSeries.FOREST, List.of());
+  }
+
+  private static ParticipantResult finished(String id, int place, int seconds) {
+    return new ParticipantResult(id, "Имя", "Фамилия", ParticipantStatus.FINISHED, place,
+        Duration.ofSeconds(seconds));
+  }
+}

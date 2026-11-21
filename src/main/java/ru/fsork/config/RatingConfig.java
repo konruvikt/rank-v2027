@@ -3,7 +3,11 @@ package ru.fsork.config;
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.Map;
+import java.util.NavigableMap;
+import java.util.TreeMap;
 import org.yaml.snakeyaml.Yaml;
 
 /**
@@ -37,6 +41,74 @@ public final class RatingConfig {
           "Штраф за пропуск или снятие старта в файле " + CONFIG_FILE + " должен быть меньше 1");
     }
     return penalty;
+  }
+
+  /**
+   * Таблица количества лучших для t_сравнит из секции rating.comparative-time-best-count.
+   *
+   * @return карта «минимальное число участников → сколько лучших брать», отсортированная по ключу
+   */
+  public static NavigableMap<Integer, Integer> comparativeTimeBestCount() {
+    return intTable("comparative-time-best-count", "Количество лучших для t_сравнит");
+  }
+
+  /**
+   * Таблица количества лучших в ТР для Rсор из секции rating.competition-rank-top-count.
+   *
+   * @return карта «минимальное число участников → сколько лучших брать», отсортированная по ключу
+   */
+  public static NavigableMap<Integer, Integer> competitionRankTopCount() {
+    return intTable("competition-rank-top-count", "Количество лучших в ТР для Rсор");
+  }
+
+  /**
+   * Ранг возрастной группы из секции rating.age-group-rank.
+   *
+   * @return карта «возраст → ранг»
+   */
+  public static Map<Integer, BigDecimal> ageGroupRank() {
+    Map<Integer, BigDecimal> result = new HashMap<>();
+    tableSection("age-group-rank", "Ранг возрастной группы").forEach((age, rank) ->
+        result.put(parseInt(age, "Возраст возрастной группы"), parseDecimal(rank, "Ранг возрастной группы")));
+    return Collections.unmodifiableMap(result);
+  }
+
+  private static NavigableMap<Integer, Integer> intTable(String key, String title) {
+    NavigableMap<Integer, Integer> result = new TreeMap<>();
+    tableSection(key, title).forEach((minCount, value) ->
+        result.put(parseInt(minCount, title), parseInt(value, title)));
+    if (result.firstKey() != 1) {
+      throw new IllegalStateException(
+          "Таблица «" + title + "» в файле " + CONFIG_FILE + " должна начинаться с ключа 1");
+    }
+    return Collections.unmodifiableNavigableMap(result);
+  }
+
+  private static Map<?, ?> tableSection(String key, String title) {
+    Object value = readRatingSection().get(key);
+    if (!(value instanceof Map<?, ?> table) || table.isEmpty()) {
+      throw new IllegalStateException(
+          "В файле " + CONFIG_FILE + " не указана таблица «" + title + "» (rating." + key + ")");
+    }
+    return table;
+  }
+
+  private static int parseInt(Object value, String title) {
+    try {
+      return Integer.parseInt(value.toString());
+    } catch (NumberFormatException e) {
+      throw new IllegalStateException(
+          title + " в файле " + CONFIG_FILE + " должно быть целым числом, а не «" + value + "»", e);
+    }
+  }
+
+  private static BigDecimal parseDecimal(Object value, String title) {
+    try {
+      return new BigDecimal(value.toString());
+    } catch (NumberFormatException e) {
+      throw new IllegalStateException(
+          title + " в файле " + CONFIG_FILE + " должно быть числом, а не «" + value + "»", e);
+    }
   }
 
   private static BigDecimal nonNegativeDecimal(String key, String title) {

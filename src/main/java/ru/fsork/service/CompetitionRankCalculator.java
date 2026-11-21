@@ -6,6 +6,7 @@ import java.math.RoundingMode;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import ru.fsork.config.RatingConfig;
@@ -20,30 +21,13 @@ import ru.fsork.dto.RatingSheet;
 /**
  * Расчёт ранга соревнований Rсор для возрастной группы.
  */
-public class ComparativeRankCalculator {
+public class CompetitionRankCalculator {
 
   private static final int RANK_SCALE = 2;
 
-  private static final Map<Integer, BigDecimal> AGE_GROUP_RANK_TABLE = Map.ofEntries(
-      Map.entry(21, new BigDecimal("100")),
-      Map.entry(20, new BigDecimal("90")),
-      Map.entry(35, new BigDecimal("90")),
-      Map.entry(18, new BigDecimal("80")),
-      Map.entry(40, new BigDecimal("80")),
-      Map.entry(45, new BigDecimal("75")),
-      Map.entry(16, new BigDecimal("70")),
-      Map.entry(50, new BigDecimal("70")),
-      Map.entry(55, new BigDecimal("65")),
-      Map.entry(14, new BigDecimal("60")),
-      Map.entry(60, new BigDecimal("60")),
-      Map.entry(65, new BigDecimal("55")),
-      Map.entry(12, new BigDecimal("50")),
-      Map.entry(70, new BigDecimal("50")),
-      Map.entry(75, new BigDecimal("45")),
-      Map.entry(10, new BigDecimal("40")),
-      Map.entry(80, new BigDecimal("40")));
-
   private final BigDecimal statusCoefficient = RatingConfig.statusCoefficient();
+  private final NavigableMap<Integer, Integer> topCountTable = RatingConfig.competitionRankTopCount();
+  private final Map<Integer, BigDecimal> ageGroupRankTable = RatingConfig.ageGroupRank();
 
   /**
    * Рассчитывает Rсор как средний ТР лучших участников группы × (1 + коэффициент статуса),
@@ -92,17 +76,8 @@ public class ComparativeRankCalculator {
         .toList();
   }
 
-  private static int topCount(int competitorsCount) {
-    if (competitorsCount >= 9) {
-      return 7;
-    }
-    if (competitorsCount >= 7) {
-      return 6;
-    }
-    if (competitorsCount == 6) {
-      return 5;
-    }
-    return competitorsCount;
+  private int topCount(int competitorsCount) {
+    return topCountTable.floorEntry(competitorsCount).getValue();
   }
 
   private static BigDecimal averageOf(List<BigDecimal> values) {
@@ -110,7 +85,7 @@ public class ComparativeRankCalculator {
     return sum.divide(BigDecimal.valueOf(values.size()), MathContext.DECIMAL64);
   }
 
-  private static GroupComparativeRank fromAgeGroupTable(AgeGroup group) {
-    return new GroupComparativeRank(group, AGE_GROUP_RANK_TABLE.get(group.age()));
+  private GroupComparativeRank fromAgeGroupTable(AgeGroup group) {
+    return new GroupComparativeRank(group, ageGroupRankTable.get(group.age()));
   }
 }
