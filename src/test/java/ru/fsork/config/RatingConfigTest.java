@@ -15,6 +15,12 @@ class RatingConfigTest {
     assertEquals(0, new BigDecimal("0.02").compareTo(RatingConfig.skipOrDnfPenalty()));
   }
 
+  // Вес нового старта α читается из rating.new-start-weight в rating.yml (раздел 2 README: рекомендуемый диапазон 0,1–0,3).
+  @Test
+  void newStartWeightIsReadFromConfig() {
+    assertEquals(0, new BigDecimal("0.2").compareTo(RatingConfig.newStartWeight()));
+  }
+
   // Таблица 3.1 README: 9 и больше → 5 лучших, 7–8 → 4, 5–6 → 3, 3–4 → 2, 1–2 → 1.
   @Test
   void comparativeTimeBestCountIsReadFromConfig() {

@@ -30,6 +30,20 @@ public final class RatingConfig {
   }
 
   /**
+   * Вес нового старта α из секции rating.new-start-weight.
+   *
+   * @return вес больше 0 и не больше 1, например 0,2
+   */
+  public static BigDecimal newStartWeight() {
+    BigDecimal alpha = nonNegativeDecimal("new-start-weight", "Вес нового старта");
+    if (alpha.signum() == 0 || alpha.compareTo(BigDecimal.ONE) > 0) {
+      throw new IllegalStateException(
+          "Вес нового старта в файле " + CONFIG_FILE + " должен быть больше 0 и не больше 1");
+    }
+    return alpha;
+  }
+
+  /**
    * Штраф β за пропуск или снятие зачётного старта из секции rating.skip-or-dnf-penalty.
    *
    * @return неотрицательный штраф меньше 1, например 0,02

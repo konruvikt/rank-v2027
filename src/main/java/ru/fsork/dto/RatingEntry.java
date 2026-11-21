@@ -24,4 +24,8 @@ public record RatingEntry(
           "Текущий ранг участника " + lastName + " " + firstName + " не может быть отрицательным");
     }
   }
+
+  public RatingEntry withCurrentRank(BigDecimal rank) {
+    return new RatingEntry(participantId, firstName, lastName, group, rank);
+  }
 }
