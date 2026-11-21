@@ -22,22 +22,40 @@ public final class RatingConfig {
    * @return неотрицательный коэффициент статуса, например 0,03
    */
   public static BigDecimal statusCoefficient() {
-    Object value = readRatingSection().get("status-coefficient");
+    return nonNegativeDecimal("status-coefficient", "Коэффициент статуса");
+  }
+
+  /**
+   * Штраф β за пропуск или снятие зачётного старта из секции rating.skip-or-dnf-penalty.
+   *
+   * @return неотрицательный штраф меньше 1, например 0,02
+   */
+  public static BigDecimal skipOrDnfPenalty() {
+    BigDecimal penalty = nonNegativeDecimal("skip-or-dnf-penalty", "Штраф за пропуск или снятие старта");
+    if (penalty.compareTo(BigDecimal.ONE) >= 0) {
+      throw new IllegalStateException(
+          "Штраф за пропуск или снятие старта в файле " + CONFIG_FILE + " должен быть меньше 1");
+    }
+    return penalty;
+  }
+
+  private static BigDecimal nonNegativeDecimal(String key, String title) {
+    Object value = readRatingSection().get(key);
     if (value == null) {
       throw new IllegalStateException(
-          "В файле " + CONFIG_FILE + " не указан коэффициент статуса (rating.status-coefficient)");
+          "В файле " + CONFIG_FILE + " не указан параметр «" + title + "» (rating." + key + ")");
     }
-    BigDecimal coefficient;
+    BigDecimal number;
     try {
-      coefficient = new BigDecimal(value.toString());
+      number = new BigDecimal(value.toString());
     } catch (NumberFormatException e) {
       throw new IllegalStateException(
-          "Коэффициент статуса в файле " + CONFIG_FILE + " должен быть числом, а не «" + value + "»", e);
+          title + " в файле " + CONFIG_FILE + " должен быть числом, а не «" + value + "»", e);
     }
-    if (coefficient.signum() < 0) {
-      throw new IllegalStateException("Коэффициент статуса в файле " + CONFIG_FILE + " не может быть отрицательным");
+    if (number.signum() < 0) {
+      throw new IllegalStateException(title + " в файле " + CONFIG_FILE + " не может быть отрицательным");
     }
-    return coefficient;
+    return number;
   }
 
   @SuppressWarnings("unchecked")
