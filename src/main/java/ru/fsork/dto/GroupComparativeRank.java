@@ -4,13 +4,9 @@ import java.math.BigDecimal;
 import java.util.Objects;
 
 /**
- * Сравнительный ранг соревнования для возрастной группы.
- * Флаг fromAgeGroupTable показывает, что значение взято из таблицы «Ранг возрастной группы».
+ * Ранг соревнований (Rсор) для возрастной группы.
  */
-public record GroupComparativeRank(
-    AgeGroup group,
-    BigDecimal comparativeRank,
-    boolean fromAgeGroupTable) {
+public record GroupComparativeRank(AgeGroup group, BigDecimal comparativeRank) {
 
   public GroupComparativeRank {
     Objects.requireNonNull(group, "Возрастная группа не указана");
