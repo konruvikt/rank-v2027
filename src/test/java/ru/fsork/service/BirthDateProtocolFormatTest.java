@@ -39,6 +39,28 @@ class BirthDateProtocolFormatTest {
     assertGroup("М45 16 кп", AgeGroup.M45);
   }
 
+  // Ветеранские группы до 80 лет (README, таблица ранга возрастной группы): Ж60, М65, Ж70, М75, Ж80 распознаются.
+  @Test
+  void veteranGroupsUpToEightyAreMapped() {
+    assertGroup("Ж60 16 кп 4,600 км", AgeGroup.W60);
+    assertGroup("М65 16 кп", AgeGroup.M65);
+    assertGroup("Ж70 16 кп", AgeGroup.W70);
+    assertGroup("М75 16 кп", AgeGroup.M75);
+    assertGroup("Ж80 16 кп", AgeGroup.W80);
+  }
+
+  // Строка «Ж21А» — особая группа (README, 4.1): отдельная группа, а не открытый класс и не ошибка разбора.
+  @Test
+  void specialWomenTwentyOneAGroupIsMapped() {
+    assertGroup("Ж21А 16 кп 4,600 км", AgeGroup.W21A);
+  }
+
+  // Строка «М21А» — такая же особая группа, как Ж21А (README, 4.1): отображается в M21A, а не в ошибку разбора.
+  @Test
+  void specialMenTwentyOneAGroupIsMapped() {
+    assertGroup("М21А 16 кп 4,600 км", AgeGroup.M21A);
+  }
+
   // Строка «1 Тойвонен Евгений Александрович 06.08.2018 3ю Лидер 266 8 8 00:46:42 1»:
   // фамилия Тойвонен, имя Евгений, отчество Александрович (не сохраняется), год рождения из даты 06.08.2018 → 2018,
   // разряд 3ю (не сохраняется), команда Лидер, номер 266, баллы 8 и штраф 8 (не используются),

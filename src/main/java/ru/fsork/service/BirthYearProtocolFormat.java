@@ -10,12 +10,14 @@ import ru.fsork.dto.AgeGroup;
  */
 class BirthYearProtocolFormat implements ProtocolFormat {
 
-  // Заголовок группы: «Ж10RR», «М14», «Ж финал». Пол — кириллица (Ж/М), суффикс RR/RT — латиница и отбрасывается.
+  // Заголовок группы: «Ж10RR», «М14», «Ж21А», «Ж финал». Пол — кириллица (Ж/М), суффикс RR/RT — латиница и отбрасывается.
+  // «А» после возраста (Ж21А) — особая группа, см. README 4.1.
   private static final Pattern GROUP_HEADER = Pattern.compile(
-      "(?<gender>[ЖМ])\\s*(?:(?<age>\\d{2})[A-Za-z]*|(?<final>финал))");
+      "(?<gender>[ЖМ])\\s*(?:(?<age>\\d{2})(?<special>А)?[A-Za-z]*|(?<final>финал))");
 
   // Открытый класс «О - КЛАСС» (или «OPEN») в ранге не участвует (README, 3.2), его таблица имеет другие столбцы.
-  private static final Pattern OPEN_CLASS_HEADER = Pattern.compile("(?:О\\s*-\\s*КЛАСС|OPEN)");
+  // Допускается номер после названия, например «О - КЛАСС 1».
+  private static final Pattern OPEN_CLASS_HEADER = Pattern.compile("(?:О\\s*-\\s*КЛАСС|OPEN)(?:\\s+\\d+)?");
 
   private static final Pattern TABLE_HEADER = Pattern.compile("п/п\\s+Фамилия, Имя\\s+Г\\.р.*");
 
@@ -57,7 +59,10 @@ class BirthYearProtocolFormat implements ProtocolFormat {
 
   private static AgeGroup ageGroupOf(Matcher header) {
     String gender = header.group("gender");
-    int age = header.group("final") != null ? 21 : Integer.parseInt(header.group("age"));
-    return ProtocolFormat.ageGroupOf(gender, age);
+    if (header.group("final") != null) {
+      return ProtocolFormat.ageGroupOf(gender, 21);
+    }
+    String ageLabel = header.group("age") + (header.group("special") != null ? "А" : "");
+    return ProtocolFormat.ageGroupOf(gender, ageLabel);
   }
 }

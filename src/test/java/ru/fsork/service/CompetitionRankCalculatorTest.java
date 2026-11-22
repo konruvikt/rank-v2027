@@ -1,6 +1,7 @@
 package ru.fsork.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.math.BigDecimal;
@@ -122,17 +123,17 @@ class CompetitionRankCalculatorTest {
     assertEquals(new BigDecimal("10.64"), result.comparativeRank());
   }
 
-  // Нет ни одного ТР в листе ранга: Rсор берётся из таблицы для 12 лет - 50.
+  // Нет ни одного ТР в листе ранга: Rсор берётся из таблицы для 12 лет - 30.
   @Test
   void fallsBackToAgeGroupTableWhenNoCurrentRanksAvailable() {
     GroupResults group = group(AgeGroup.M12, finishedList(3));
 
     GroupComparativeRank result = calculator.calculate(group, sheet());
 
-    assertEquals(new BigDecimal("50"), result.comparativeRank());
+    assertEquals(new BigDecimal("30"), result.comparativeRank());
   }
 
-  // Все участники группы не стартовали: Rсор берётся из таблицы для 21 года - 100.
+  // Все участники группы не стартовали: Rсор берётся из таблицы для 21 года - 85.
   @Test
   void fallsBackToAgeGroupTableWhenGroupHasNoStartedParticipants() {
     GroupResults group = group(AgeGroup.M21, List.of(
@@ -141,26 +142,60 @@ class CompetitionRankCalculatorTest {
 
     GroupComparativeRank result = calculator.calculate(group, sheet);
 
-    assertEquals(new BigDecimal("100"), result.comparativeRank());
+    assertEquals(new BigDecimal("85"), result.comparativeRank());
   }
 
-  // Пустой список участников группы: Rсор берётся из таблицы для 21 года - 100.
+  // Пустой список участников группы: Rсор берётся из таблицы для 21 года - 85.
   @Test
   void fallsBackToAgeGroupTableWhenGroupIsEmpty() {
     GroupResults group = group(AgeGroup.M21, List.of());
 
     GroupComparativeRank result = calculator.calculate(group, sheet());
 
-    assertEquals(new BigDecimal("100"), result.comparativeRank());
+    assertEquals(new BigDecimal("85"), result.comparativeRank());
   }
 
-  // Значения таблицы «Ранг возрастной группы»: 10 лет - 40, 14 лет - 60, 55 лет - 65, 20 лет - 90.
+  // Ж21А: ТР участников есть (10, 10, 11), но по группе Rсор нельзя рассчитать, поэтому берётся из таблицы - 70.
+  // Расчёт по ТР дал бы 10,64, это значение не используется.
+  @Test
+  void womenTwentyOneAGroupAlwaysTakesRankFromTable() {
+    GroupResults group = group(AgeGroup.W21A, finishedList(3));
+    RatingSheet sheet = sheet(ranks(10, 10, 11));
+
+    GroupComparativeRank result = calculator.calculate(group, sheet);
+
+    assertEquals(new BigDecimal("70"), result.comparativeRank());
+  }
+
+  // М21А: как и Ж21А, особая группа — Rсор не считается, ранг берётся из таблицы (ключ «21A» → 70).
+  // ТР участников (10, 10, 11) есть, но не используются.
+  @Test
+  void menTwentyOneAGroupAlwaysTakesRankFromTable() {
+    GroupResults group = group(AgeGroup.M21A, finishedList(3));
+    RatingSheet sheet = sheet(ranks(10, 10, 11));
+
+    GroupComparativeRank result = calculator.calculate(group, sheet);
+
+    assertEquals(new BigDecimal("70"), result.comparativeRank());
+  }
+
+  // Значения таблицы «Ранг возрастной группы» из README: 10 лет - 10, 14 лет - 40, 55 лет - 50, 20 лет - 70, 35 лет - 70.
   @Test
   void ageGroupTableMatchesRules() {
-    assertEquals(new BigDecimal("40"), fallback(AgeGroup.M10).comparativeRank());
-    assertEquals(new BigDecimal("60"), fallback(AgeGroup.W14).comparativeRank());
-    assertEquals(new BigDecimal("65"), fallback(AgeGroup.M55).comparativeRank());
-    assertEquals(new BigDecimal("90"), fallback(AgeGroup.W20).comparativeRank());
+    assertEquals(new BigDecimal("10"), fallback(AgeGroup.M10).comparativeRank());
+    assertEquals(new BigDecimal("40"), fallback(AgeGroup.W14).comparativeRank());
+    assertEquals(new BigDecimal("50"), fallback(AgeGroup.M55).comparativeRank());
+    assertEquals(new BigDecimal("70"), fallback(AgeGroup.W20).comparativeRank());
+    assertEquals(new BigDecimal("70"), fallback(AgeGroup.M35).comparativeRank());
+  }
+
+  // Каждая возрастная группа из AgeGroup имеет ранг в таблице «Ранг возрастной группы» (README, 4.1),
+  // иначе расчёт Rсор для группы без ТР упадёт. Проверяем, что для всех групп получается непустое значение.
+  @Test
+  void everyAgeGroupHasRankInTable() {
+    for (AgeGroup ageGroup : AgeGroup.values()) {
+      assertNotNull(fallback(ageGroup).comparativeRank(), ageGroup.name());
+    }
   }
 
   // Null вместо результатов группы отклоняется с NullPointerException.

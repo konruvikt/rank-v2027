@@ -19,14 +19,14 @@ class BirthDateProtocolFormat implements ProtocolFormat {
 
   // Заголовок группы, за которым может идти «N кп» и дистанция: «ДЕВОЧКИ (до 11 лет) 8 кп 1,400 км», «Ж35 16 кп».
   private static final Pattern GROUP_HEADER = Pattern.compile(
-      "(?:(?<gender>[ЖМ])(?<age>\\d{2})"
+      "(?:(?<gender>[ЖМ])(?<age>\\d{2})(?<special>А)?"
       + "|(?<adult>ЖЕНЩИНЫ|МУЖЧИНЫ)"
       + "|(?<junior>ДЕВОЧКИ|ДЕВУШКИ|ЮНИОРКИ|МАЛЬЧИКИ|ЮНОШИ)\\s+\\(до\\s+(?<limit>\\d+)\\s+(?:лет|года)\\))"
       + "(?:\\s+\\d+\\s+кп(?:\\s.*)?)?");
 
-  // Открытый класс «OPEN 26 кп» (или «О - КЛАСС»): его строки содержат колонки баллов и в ранг не входят.
+  // Открытый класс «OPEN 26 кп» (или «О - КЛАСС», «О - КЛАСС 1»): его строки содержат колонки баллов и в ранг не входят.
   private static final Pattern OPEN_CLASS_HEADER = Pattern.compile(
-      "(?:О\\s*-\\s*КЛАСС|OPEN)(?:\\s+\\d+\\s+кп(?:\\s.*)?)?");
+      "(?:О\\s*-\\s*КЛАСС(?:\\s+\\d+)?|OPEN)(?:\\s+\\d+\\s+кп(?:\\s.*)?)?");
 
   // Служебные строки шапки и подвала каждой страницы PDF, которые повторяются между группами:
   //  - заголовок колонок (в том числе с колонками баллов открытого класса);
@@ -104,7 +104,8 @@ class BirthDateProtocolFormat implements ProtocolFormat {
 
   private static AgeGroup ageGroupOf(Matcher header) {
     if (header.group("gender") != null) {
-      return ProtocolFormat.ageGroupOf(header.group("gender"), Integer.parseInt(header.group("age")));
+      String ageLabel = header.group("age") + (header.group("special") != null ? "А" : "");
+      return ProtocolFormat.ageGroupOf(header.group("gender"), ageLabel);
     }
     if (header.group("adult") != null) {
       return ProtocolFormat.ageGroupOf(genderOf(header.group("adult")), ADULT_AGE);

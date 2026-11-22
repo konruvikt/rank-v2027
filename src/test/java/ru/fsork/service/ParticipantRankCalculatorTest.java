@@ -24,7 +24,7 @@ class ParticipantRankCalculatorTest {
 
   private final ParticipantRankCalculator calculator = new ParticipantRankCalculator();
 
-  // Один финишировавший: t_сравнит = его время, S = 1, Rсор из таблицы для 12 лет = 50 → Ri = 50.
+  // Один финишировавший: t_сравнит = его время, S = 1, Rсор из таблицы для 12 лет = 30 → Ri = 30.
   @Test
   void singleFinisherGetsComparativeRank() {
     GroupResults group = group(AgeGroup.M12, List.of(finished("p1", 1, 600)));
@@ -32,11 +32,11 @@ class ParticipantRankCalculatorTest {
     List<RatingEntry> result = calculator.calculate(group, sheet(), SEPARATE_START_K);
 
     assertEquals(1, result.size());
-    assertRank(new BigDecimal("50.00"), result.get(0));
+    assertRank(new BigDecimal("30.00"), result.get(0));
   }
 
   // В записи Ri переносятся год рождения и команда финишировавшего из протокола: 2010 и «Лидер».
-  // Ri здесь тот же, что выше: один финишёр, Rсор для 12 лет = 50.
+  // Ri здесь тот же, что выше: один финишёр, Rсор для 12 лет = 30.
   @Test
   void ratingEntryKeepsBirthYearAndTeamOfFinisher() {
     ParticipantResult finisher = new ParticipantResult("p1", "Имя", "Фамилия", 2010, "Лидер",
@@ -47,32 +47,32 @@ class ParticipantRankCalculatorTest {
 
     assertEquals(Integer.valueOf(2010), entry.birthYear());
     assertEquals("Лидер", entry.team());
-    assertRank(new BigDecimal("50.00"), entry);
+    assertRank(new BigDecimal("30.00"), entry);
   }
 
-  // Два финишировавших, Rсор из таблицы для 18 лет = 80, t_сравнит = лучший = 600 с (X = 1), N = 2.
-  // Лучший: 600/600 × 80 × 1 = 80,00. Второй (S = 2, k = 0,15): 600/660 × 80 × (1 − 0,15 × 1/1) = 61,82.
+  // Два финишировавших, Rсор из таблицы для 18 лет = 65, t_сравнит = лучший = 600 с (X = 1), N = 2.
+  // Лучший: 600/600 × 65 × 1 = 65,00. Второй (S = 2, k = 0,15): 600/660 × 65 × (1 − 0,15 × 1/1) = 50,23.
   @Test
   void placeOfParticipantReducesRankBySeparateStartCoefficient() {
     GroupResults group = group(AgeGroup.M18, List.of(finished("p1", 1, 600), finished("p2", 2, 660)));
 
     List<RatingEntry> result = calculator.calculate(group, sheet(), SEPARATE_START_K);
 
-    assertRank(new BigDecimal("80.00"), find(result, "p1"));
-    assertRank(new BigDecimal("61.82"), find(result, "p2"));
+    assertRank(new BigDecimal("65.00"), find(result, "p1"));
+    assertRank(new BigDecimal("50.23"), find(result, "p2"));
   }
 
-  // То же, что выше, но общий старт (k = 0,30): 600/660 × 80 × (1 − 0,30) = 50,91.
+  // То же, что выше, но общий старт (k = 0,30): 600/660 × 65 × (1 − 0,30) = 41,36.
   @Test
   void massStartUsesStrongerPlaceReduction() {
     GroupResults group = group(AgeGroup.M18, List.of(finished("p1", 1, 600), finished("p2", 2, 660)));
 
     List<RatingEntry> result = calculator.calculate(group, sheet(), MASS_START_K);
 
-    assertRank(new BigDecimal("50.91"), find(result, "p2"));
+    assertRank(new BigDecimal("41.36"), find(result, "p2"));
   }
 
-  // Девять финишировавших: X = 5 лучших (600..640), t_сравнит = 620. Лидер: 620/600 × 80 = 82,67.
+  // Девять финишировавших: X = 5 лучших (600..640), t_сравнит = 620. Лидер: 620/600 × 65 = 67,17.
   @Test
   void comparativeTimeUsesFiveBestWhenNineFinished() {
     List<ParticipantResult> participants = new ArrayList<>();
@@ -83,10 +83,10 @@ class ParticipantRankCalculatorTest {
 
     List<RatingEntry> result = calculator.calculate(group, sheet(), SEPARATE_START_K);
 
-    assertRank(new BigDecimal("82.67"), find(result, "p1"));
+    assertRank(new BigDecimal("67.17"), find(result, "p1"));
   }
 
-  // Не стартовавший и снятый не входят в N и не получают Ri: N = 2, поэтому у p2 по-прежнему 61,82.
+  // Не стартовавший и снятый не входят в N и не получают Ri: N = 2, поэтому у p2 по-прежнему 50,23.
   @Test
   void didNotStartAndDnfAreExcludedFromCountAndResult() {
     List<ParticipantResult> participants = List.of(
@@ -99,7 +99,7 @@ class ParticipantRankCalculatorTest {
     List<RatingEntry> result = calculator.calculate(group, sheet(), SEPARATE_START_K);
 
     assertEquals(2, result.size());
-    assertRank(new BigDecimal("61.82"), find(result, "p2"));
+    assertRank(new BigDecimal("50.23"), find(result, "p2"));
   }
 
   // Rсор считается через CompetitionRankCalculator по ТР: один участник с ТР 42 → Rсор = 42 × 1,03 = 43,26.

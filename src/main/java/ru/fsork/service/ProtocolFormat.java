@@ -28,11 +28,20 @@ interface ProtocolFormat {
    * @throws IllegalArgumentException если такой группы нет в {@link AgeGroup}
    */
   static AgeGroup ageGroupOf(String gender, int age) {
+    return ageGroupOf(gender, String.valueOf(age));
+  }
+
+  /**
+   * Возрастная группа по полу и метке возраста: «Ж»/«М» и «21А» дают W21A/M21A (особая группа, Cyrillic «А» заменяется на «A»).
+   *
+   * @throws IllegalArgumentException если такой группы нет в {@link AgeGroup}
+   */
+  static AgeGroup ageGroupOf(String gender, String ageLabel) {
     String prefix = gender.equals("Ж") ? "W" : "M";
     try {
-      return AgeGroup.valueOf(prefix + age);
+      return AgeGroup.valueOf(prefix + ageLabel.replace('А', 'A'));
     } catch (IllegalArgumentException e) {
-      throw new IllegalArgumentException("неизвестная возрастная группа «" + gender + age + "»", e);
+      throw new IllegalArgumentException("неизвестная возрастная группа «" + gender + ageLabel + "»", e);
     }
   }
 }

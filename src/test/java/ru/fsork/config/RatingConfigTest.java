@@ -44,13 +44,14 @@ class RatingConfigTest {
     assertEquals(7, table.floorEntry(9).getValue());
   }
 
-  // Таблица «Ранг возрастной группы» из раздела 4.1 README.
+  // Таблица «Ранг возрастной группы» из раздела 4.1 README: 21 → 85, 21А → 70, 55 → 50, 80 → 10.
   @Test
   void ageGroupRankIsReadFromConfig() {
-    Map<Integer, BigDecimal> table = RatingConfig.ageGroupRank();
+    Map<String, BigDecimal> table = RatingConfig.ageGroupRank();
 
-    assertEquals(0, new BigDecimal("100").compareTo(table.get(21)));
-    assertEquals(0, new BigDecimal("65").compareTo(table.get(55)));
-    assertEquals(0, new BigDecimal("40").compareTo(table.get(80)));
+    assertEquals(0, new BigDecimal("85").compareTo(table.get("21")));
+    assertEquals(0, new BigDecimal("70").compareTo(table.get("21A")));
+    assertEquals(0, new BigDecimal("50").compareTo(table.get("55")));
+    assertEquals(0, new BigDecimal("10").compareTo(table.get("80")));
   }
 }

@@ -27,12 +27,13 @@ public class CompetitionRankCalculator {
 
   private final BigDecimal statusCoefficient = RatingConfig.statusCoefficient();
   private final NavigableMap<Integer, Integer> topCountTable = RatingConfig.competitionRankTopCount();
-  private final Map<Integer, BigDecimal> ageGroupRankTable = RatingConfig.ageGroupRank();
+  private final Map<String, BigDecimal> ageGroupRankTable = RatingConfig.ageGroupRank();
 
   /**
    * Рассчитывает Rсор как средний ТР лучших участников группы × (1 + коэффициент статуса),
    * округляя результат до двух знаков. Коэффициент берётся из rating.yml.
-   * Если рассчитать невозможно (нет участников с ТР), возвращается значение из таблицы «Ранг возрастной группы».
+   * Если рассчитать невозможно (нет участников с ТР) или группа Ж21А, которую по ТР не рассчитываем,
+   * возвращается значение из таблицы «Ранг возрастной группы».
    *
    * @param groupResults результаты возрастной группы
    * @param ratingSheet  лист текущего ранга с ТР участников
@@ -42,6 +43,9 @@ public class CompetitionRankCalculator {
     Objects.requireNonNull(groupResults, "Результаты группы не указаны");
     Objects.requireNonNull(ratingSheet, "Лист ранга не указан");
     AgeGroup group = groupResults.group();
+    if (group.isSpecialTwentyOneA()) {
+      return fromAgeGroupTable(group);
+    }
     List<ParticipantResult> competitors = countedParticipants(groupResults);
     List<BigDecimal> currentRanks = currentRanksOf(competitors, ratingSheet);
     if (currentRanks.isEmpty()) {
@@ -86,6 +90,6 @@ public class CompetitionRankCalculator {
   }
 
   private GroupComparativeRank fromAgeGroupTable(AgeGroup group) {
-    return new GroupComparativeRank(group, ageGroupRankTable.get(group.age()));
+    return new GroupComparativeRank(group, ageGroupRankTable.get(group.ageGroupRankKey()));
   }
 }

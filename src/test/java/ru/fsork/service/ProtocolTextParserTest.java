@@ -212,6 +212,24 @@ class ProtocolTextParserTest {
     assertEquals(1, groups.get(0).participants().size());
   }
 
+  // Заголовок открытого класса в протоколе может содержать номер после названия: «О - КЛАСС 1».
+  // Он распознаётся как открытый класс, его строки не попадают в результат, Ж14 остаётся с одним участником.
+  @Test
+  void openClassHeaderWithTrailingNumberIsSkipped() {
+    String text = """
+        Ж14
+        1 Коробейникова Алёна 2012 1р Istoc 510 00:34:15 1 40
+        О - КЛАСС 1
+        п/п Фамилия, Имя Г.р Разр. Команда Номер Баллы Штраф Итог Результат Место Очки
+        1 Куокканен Екатерина 1974 1р Белые Ночи 920 20 0 20 01:17:15 1
+        """;
+
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET).groups();
+
+    assertEquals(1, groups.size());
+    assertEquals(1, groups.get(0).participants().size());
+  }
+
   // Открытый класс в протоколе может называться латиницей «OPEN». Его строки пропускаются так же, как у «О - КЛАСС».
   // Строка «1 Петров Иван 2005 Лидер 101 00:20:00 1» под OPEN не попадает в результат, Ж14 остаётся с одним участником.
   @Test
@@ -246,6 +264,22 @@ class ProtocolTextParserTest {
     List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET).groups();
 
     assertEquals(List.of(AgeGroup.W21, AgeGroup.M21), groups.stream().map(GroupResults::group).toList());
+  }
+
+  // «Ж21А» — особая группа (README, 4.1), а не открытый класс: она попадает в результат как группа W21A,
+  // её участники сохраняются. Год рождения 1987 допустим, так как у группы с возрастом 21 ограничения по году нет.
+  @Test
+  void specialWomenTwentyOneAGroupIsKeptAsSeparateGroup() {
+    String text = """
+        Ж21А
+        п/п Фамилия, Имя Г.р Разр. Команда Номер Результат Место Отст. Очки
+        1 Лахманова Татьяна 1987 мс КУЗЬМОЛОВО 207 00:39:36 1 40
+        """;
+
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET).groups();
+
+    assertEquals(List.of(AgeGroup.W21A), groups.stream().map(GroupResults::group).toList());
+    assertEquals(1, groups.get(0).participants().size());
   }
 
   // Строка «Непонятная строка» на 4-й строке текста не похожа ни на участника, ни на заголовок, ни на служебную.

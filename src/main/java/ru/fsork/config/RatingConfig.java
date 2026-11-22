@@ -76,14 +76,14 @@ public final class RatingConfig {
   }
 
   /**
-   * Ранг возрастной группы из секции rating.age-group-rank.
+   * Таблица «Ранг возрастной группы» из секции rating.age-group-rank.
    *
-   * @return карта «возраст → ранг»
+   * @return карта «ключ группы → ранг», например «21» → 85, «21A» → 70 (см. {@link ru.fsork.dto.AgeGroup#ageGroupRankKey()})
    */
-  public static Map<Integer, BigDecimal> ageGroupRank() {
-    Map<Integer, BigDecimal> result = new HashMap<>();
-    tableSection("age-group-rank", "Ранг возрастной группы").forEach((age, rank) ->
-        result.put(parseInt(age, "Возраст возрастной группы"), parseDecimal(rank, "Ранг возрастной группы")));
+  public static Map<String, BigDecimal> ageGroupRank() {
+    Map<String, BigDecimal> result = new HashMap<>();
+    tableSection("age-group-rank", "Ранг возрастной группы").forEach((ageKey, rank) ->
+        result.put(String.valueOf(ageKey), parseDecimal(rank, "Ранг возрастной группы")));
     return Collections.unmodifiableMap(result);
   }
 
