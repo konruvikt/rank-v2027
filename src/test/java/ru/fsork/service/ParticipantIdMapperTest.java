@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.logging.Handler;
 import java.util.logging.Logger;
@@ -164,12 +165,27 @@ class ParticipantIdMapperTest {
     assertEquals("p1", mapper.findParticipantId("петров", "Ив", 2010, "ЛИДЕР", Gender.MALE, sheet));
   }
 
-  // Пустой лист рейтинга: участника нет ни на одном этапе, возвращаем null.
+  // Пустой лист ранга: участника нет ни на одном этапе, возвращаем null.
   @Test
   void emptySheetReturnsNull() {
     RatingSheets sheet = sheet();
 
     assertNull(mapper.findParticipantId("Петров", "Иван", 2010, "Лидер", Gender.MALE, sheet));
+  }
+
+  // Две сёстры «Леонтьева» 2014 г.р., команда «Кандалакша СШ». В листе только Марина (id 27), протокол содержит обеих.
+  // Марина совпадает по имени и фамилии (этап 1). Ирина на этапе 2 совпала бы с той же записью по фамилии, году и команде,
+  // но запись уже занята Мариной, поэтому Ирина не получает чужой id: результат null (будет назначен новый id).
+  @Test
+  void fallbackStageDoesNotTakeRecordAlreadyMatchedToAnotherParticipant() {
+    RatingSheets sheet = sheet(entry("27", "Марина", "Леонтьева", 2014, "Кандалакша СШ", AgeGroup.W12));
+
+    List<String> ids = mapper.findParticipantIds(List.of(
+        new ParticipantIdMapper.Query("Леонтьева", "Марина", 2014, "Кандалакша СШ", Gender.FEMALE),
+        new ParticipantIdMapper.Query("Леонтьева", "Ирина", 2014, "Кандалакша СШ", Gender.FEMALE)), sheet);
+
+    assertEquals(Arrays.asList("27", null), ids);
+    assertTrue(loggedMessages.isEmpty());
   }
 
   private static RatingSheets sheet(RatingEntry... entries) {

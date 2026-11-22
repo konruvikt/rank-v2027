@@ -28,8 +28,8 @@ import ru.fsork.dto.RatingSheet;
 import ru.fsork.dto.RatingSheets;
 
 /**
- * Формирует Excel-файл рейтинга (.xlsx) с листами «Мужчины», «Женщины» и «Метаданные».
- * Имя файла: {дата}_рейтинг.xlsx, где дата — префикс ГГГГММДД_ из имени папки соревнования.
+ * Формирует Excel-файл ранга (.xlsx) с листами «Мужчины», «Женщины» и «Метаданные».
+ * Имя файла: {дата}_ранг.xlsx, где дата — префикс ГГГГММДД_ из имени папки соревнования.
  */
 public class RatingExcelGeneratorService {
 
@@ -43,7 +43,7 @@ public class RatingExcelGeneratorService {
   private static final DateTimeFormatter EVENT_DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd");
   private static final DateTimeFormatter DISPLAY_DATE_FORMAT = DateTimeFormatter.ofPattern("dd.MM.yyyy");
   private static final DateTimeFormatter GENERATED_AT_FORMAT = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss");
-  private static final String NO_PREVIOUS_RATING = "отсутствует (первый рейтинг)";
+  private static final String NO_PREVIOUS_RATING = "отсутствует (первый ранг)";
   private static final Comparator<RatingEntry> BY_RANK_DESC = Comparator
       .comparing(RatingEntry::currentRank, Comparator.reverseOrder())
       .thenComparing(RatingEntry::lastName)
@@ -61,36 +61,39 @@ public class RatingExcelGeneratorService {
   }
 
   /**
-   * Создаёт файл рейтинга в директории соревнования с листами мужчин и женщин.
+   * Создаёт файл ранга в директории соревнования с листами мужчин и женщин.
    * Если участников какого-либо пола нет, соответствующий лист содержит только заголовок.
    *
-   * @param ratingSheets        рейтинг зачёта с уже рассчитанными рангами
+   * @param ratingSheets        ранг зачёта с уже рассчитанными рангами
    * @param targetDirectory     существующая папка соревнования, имя которой начинается с ГГГГММДД_
-   * @param previousRatingFile  файл предыдущего рейтинга, попадает в метаданные; {@code null}, если рейтинг первый
+   * @param previousRatingFile  файл предыдущего ранга, попадает в метаданные; {@code null}, если ранг первый
    * @param protocolFile        файл протокола, по которому обновлён ранг, попадает в метаданные
-   * @throws IllegalArgumentException если рейтинг пуст, папка не существует, её имя не содержит дату
-   *                                  или файл предыдущего рейтинга не найден
+   * @throws IllegalArgumentException если ранг пуст, папка не существует, её имя не содержит дату
+   *                                  или файл предыдущего ранга не найден
+   * @return путь к записанному файлу ранга
    * @throws UncheckedIOException     если файл не удалось записать
    */
-  public void generateRatingFile(RatingSheets ratingSheets, Path targetDirectory, Path previousRatingFile,
+  public Path generateRatingFile(RatingSheets ratingSheets, Path targetDirectory, Path previousRatingFile,
       Path protocolFile) {
-    Objects.requireNonNull(ratingSheets, "Рейтинг зачёта не указан");
-    Objects.requireNonNull(targetDirectory, "Директория для файлов рейтинга не указана");
+    Objects.requireNonNull(ratingSheets, "Ранг зачёта не указан");
+    Objects.requireNonNull(targetDirectory, "Директория для файлов ранга не указана");
     Objects.requireNonNull(protocolFile, "Файл протокола не указан");
     if (ratingSheets.entries().isEmpty()) {
-      throw new IllegalArgumentException("Лист рейтинга пуст: нечего записывать в Excel-файл");
+      throw new IllegalArgumentException("Лист ранга пуст: нечего записывать в Excel-файл");
     }
     if (!Files.isDirectory(targetDirectory)) {
-      throw new IllegalArgumentException("Директория для файла рейтинга не существует: " + targetDirectory);
+      throw new IllegalArgumentException("Директория для файла ранга не существует: " + targetDirectory);
     }
     if (previousRatingFile != null && !Files.isRegularFile(previousRatingFile)) {
-      throw new IllegalArgumentException("Файл предыдущего рейтинга не найден: " + previousRatingFile);
+      throw new IllegalArgumentException("Файл предыдущего ранга не найден: " + previousRatingFile);
     }
     LocalDate eventDate = eventDateOf(targetDirectory);
     String generatedAt = LocalDateTime.now(clock).format(GENERATED_AT_FORMAT);
     List<MetadataItem> metadata = metadataOf(ratingSheets, targetDirectory, eventDate,
         previousRatingFile, protocolFile, generatedAt);
-    writeWorkbook(targetDirectory.resolve(fileName(eventDate)), ratingSheets, metadata);
+    Path file = targetDirectory.resolve(fileName(eventDate));
+    writeWorkbook(file, ratingSheets, metadata);
+    return file;
   }
 
   private static LocalDate eventDateOf(Path targetDirectory) {
@@ -114,7 +117,7 @@ public class RatingExcelGeneratorService {
   }
 
   private static String fileName(LocalDate eventDate) {
-    return eventDate.format(EVENT_DATE_FORMAT) + "_рейтинг.xlsx";
+    return eventDate.format(EVENT_DATE_FORMAT) + "_ранг.xlsx";
   }
 
   private static String sheetName(Gender gender) {
@@ -138,7 +141,7 @@ public class RatingExcelGeneratorService {
         new MetadataItem("Дата соревнования", eventDate.format(DISPLAY_DATE_FORMAT)),
         new MetadataItem("Зачёт", ratingSheets.series().name()),
         new MetadataItem("Файл протокола", protocolFile.getFileName().toString()),
-        new MetadataItem("Файл предыдущего рейтинга",
+        new MetadataItem("Файл предыдущего ранга",
             previousRatingFile == null ? NO_PREVIOUS_RATING : previousRatingFile.getFileName().toString()));
   }
 
@@ -154,7 +157,7 @@ public class RatingExcelGeneratorService {
       writeMetadata(workbook.createSheet(METADATA_SHEET_NAME), metadata, boldStyle);
       workbook.write(out);
     } catch (IOException e) {
-      throw new UncheckedIOException("Не удалось записать файл рейтинга " + file, e);
+      throw new UncheckedIOException("Не удалось записать файл ранга " + file, e);
     }
   }
 

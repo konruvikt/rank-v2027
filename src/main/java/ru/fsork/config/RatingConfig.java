@@ -11,7 +11,7 @@ import java.util.TreeMap;
 import org.yaml.snakeyaml.Yaml;
 
 /**
- * Параметры расчёта рейтинга, загружаемые из файла rating.yml в ресурсах.
+ * Параметры расчёта ранга, загружаемые из файла rating.yml в ресурсах.
  */
 public final class RatingConfig {
 

@@ -10,7 +10,7 @@ import ru.fsork.dto.Gender;
 import ru.fsork.dto.RatingEntry;
 
 /**
- * Нормализация текущего ранга (ТР): у лидера каждого рейтинга ровно 100 баллов.
+ * Нормализация текущего ранга (ТР): у лидера каждого ранга ровно 100 баллов.
  */
 public class RatingNormalizer {
 
@@ -18,15 +18,15 @@ public class RatingNormalizer {
   private static final int RANK_SCALE = 2;
 
   /**
-   * Пропорционально масштабирует ТР участников так, чтобы лидер мужского и лидер женского рейтинга имели по 100 баллов.
-   * ТР_нов = ТР × 100 / ТР_лидера, округление до двух знаков. Мужской и женский рейтинги нормализуются отдельно.
+   * Пропорционально масштабирует ТР участников так, чтобы лидер мужского и лидер женского ранга имели по 100 баллов.
+   * ТР_нов = ТР × 100 / ТР_лидера, округление до двух знаков. Мужской и женский ранги нормализуются отдельно.
    * Если у всех участников пола ТР равен 0, масштабирование для него не выполняется.
    *
-   * @param entries записи рейтинга обоих полов
+   * @param entries записи ранга обоих полов
    * @return записи с нормализованным ТР в том же порядке
    */
   public List<RatingEntry> normalize(List<RatingEntry> entries) {
-    Objects.requireNonNull(entries, "Записи рейтинга не указаны");
+    Objects.requireNonNull(entries, "Записи ранга не указаны");
     Map<Gender, BigDecimal> leaderRanks = entries.stream()
         .collect(Collectors.toMap(
             entry -> entry.group().gender(),

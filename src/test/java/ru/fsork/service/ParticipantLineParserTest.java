@@ -149,7 +149,7 @@ class ParticipantLineParserTest {
     assertEquals("", result.team());
   }
 
-  // Финишировавший участник без места не может попасть в рейтинг. Доменный объект выбрасывает понятную ошибку.
+  // Финишировавший участник без места не может попасть в ранг. Доменный объект выбрасывает понятную ошибку.
   @Test
   void finishedParticipantWithoutPlaceIsRejectedWithRussianMessage() {
     IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,

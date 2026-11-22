@@ -1,5 +1,7 @@
 package ru.fsork.service;
 
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -9,8 +11,8 @@ import ru.fsork.dto.RatingEntry;
 import ru.fsork.dto.RatingSheets;
 
 /**
- * Сопоставление участника протокола с участником текущего рейтинга.
- * Пол выбирает лист рейтинга, поэтому в поиске участвуют только записи того же пола. Поиск идёт по этапам, первый найденный результат выигрывает:
+ * Сопоставление участника протокола с участником текущего ранга.
+ * Пол выбирает лист ранга, поэтому в поиске участвуют только записи того же пола. Поиск идёт по этапам, первый найденный результат выигрывает:
  * <ol>
  *   <li>пол, фамилия, имя, год рождения (команда не учитывается);</li>
  *   <li>пол и три параметра из фамилии, имени, года рождения и команды; на этом этапе пропускается один из них.</li>
@@ -28,44 +30,68 @@ class ParticipantIdMapper {
       Set.of(Criterion.LAST_NAME, Criterion.FIRST_NAME, Criterion.TEAM));
 
   /**
-   * Ищет id участника в листе рейтинга.
+   * Ищет id участника в листе ранга.
    *
    * @param lastName    фамилия из протокола
    * @param firstName   имя из протокола, может быть пустым
    * @param birthYear   год рождения, может быть null, если в протоколе его нет
    * @param team        команда из протокола, пустая строка, если её нет
-   * @param gender      пол участника, по нему выбирается лист рейтинга
-   * @param ratingSheets рейтинг того же зачёта
+   * @param gender      пол участника, по нему выбирается лист ранга
+   * @param ratingSheets ранг того же зачёта
    * @return id найденного участника, или null, если участник не найден или найдено несколько записей
    */
   String findParticipantId(String lastName, String firstName, Integer birthYear, String team, Gender gender,
       RatingSheets ratingSheets) {
-    Objects.requireNonNull(ratingSheets, "Рейтинг зачёта не указан");
-    Query query = new Query(lastName, firstName, birthYear, team, gender);
-    List<RatingEntry> sheetEntries = ratingSheets.sheetOf(gender).entries();
+    return findParticipantIds(
+        List.of(new Query(lastName, firstName, birthYear, team, gender)), ratingSheets).getFirst();
+  }
+
+  /**
+   * Ищет id сразу для всех участников протокола. Этапы идут по очереди для всех участников: сначала точные совпадения,
+   * затем более слабые. Запись листа, уже присвоенная другому участнику, повторно не выдаётся, поэтому слабый критерий
+   * не может забрать id у участника, найденного по полному совпадению.
+   *
+   * @param queries      участники протокола в порядке протокола
+   * @param ratingSheets ранг того же зачёта
+   * @return id в том же порядке, что и queries; null там, где участник не найден или найдено несколько записей
+   */
+  List<String> findParticipantIds(List<Query> queries, RatingSheets ratingSheets) {
+    Objects.requireNonNull(ratingSheets, "Ранг зачёта не указан");
+    String[] ids = new String[queries.size()];
+    boolean[] resolved = new boolean[queries.size()];
+    Set<String> takenIds = new HashSet<>();
     for (Set<Criterion> criteria : SEARCH_STAGES) {
-      List<RatingEntry> found = sheetEntries.stream()
-          .filter(entry -> query.matches(entry, criteria))
-          .toList();
-      if (found.size() == 1) {
-        return found.getFirst().participantId();
-      }
-      if (found.size() > 1) {
-        LOG.warning(ambiguityMessage(query, found));
-        return null;
+      for (int index = 0; index < queries.size(); index++) {
+        if (resolved[index]) {
+          continue;
+        }
+        Query query = queries.get(index);
+        List<RatingEntry> found = ratingSheets.sheetOf(query.gender()).entries().stream()
+            .filter(entry -> !takenIds.contains(entry.participantId()))
+            .filter(entry -> query.matches(entry, criteria))
+            .toList();
+        if (found.size() == 1) {
+          ids[index] = found.getFirst().participantId();
+          takenIds.add(ids[index]);
+          resolved[index] = true;
+        } else if (found.size() > 1) {
+          LOG.warning(ambiguityMessage(query, found));
+          resolved[index] = true;
+        }
       }
     }
-    return null;
+    return Arrays.asList(ids);
   }
 
   private static String ambiguityMessage(Query query, List<RatingEntry> found) {
-    String foundEntries = found.stream()
+    String candidates = found.stream()
         .map(entry -> "id «" + entry.participantId() + "» (" + entry.lastName() + " " + entry.firstName()
             + ", год " + entry.birthYear() + ", команда «" + entry.team() + "»)")
         .reduce((first, second) -> first + "; " + second)
         .orElse("");
-    return "Участник " + query.describe() + " совпал с несколькими записями листа рейтинга, id не присвоен: "
-        + foundEntries;
+    return "Участник " + query.describe() + " похож сразу на несколько участников прошлого ранга, "
+        + "поэтому ему назначен новый id. Возможные совпадения: " + candidates
+        + ". Проверьте участника вручную.";
   }
 
   private enum Criterion {
@@ -78,7 +104,7 @@ class ParticipantIdMapper {
   /**
    * Данные участника протокола, по которым ведётся поиск.
    */
-  private record Query(String lastName, String firstName, Integer birthYear, String team, Gender gender) {
+  record Query(String lastName, String firstName, Integer birthYear, String team, Gender gender) {
 
     boolean matches(RatingEntry entry, Set<Criterion> criteria) {
       return (!criteria.contains(Criterion.LAST_NAME) || equalsIgnoreCase(entry.lastName(), lastName))
@@ -94,7 +120,8 @@ class ParticipantIdMapper {
     }
 
     String describe() {
-      return lastName + " " + firstName + " (пол " + gender + ", год " + birthYear + ", команда «" + team + "»)";
+      String sex = gender == Gender.MALE ? "мужчина" : "женщина";
+      return lastName + " " + firstName + " (" + sex + ", " + birthYear + " г.р., команда «" + team + "»)";
     }
   }
 }

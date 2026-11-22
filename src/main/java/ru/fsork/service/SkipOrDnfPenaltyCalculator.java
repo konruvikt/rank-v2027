@@ -20,13 +20,13 @@ public class SkipOrDnfPenaltyCalculator {
    * Рассчитывает новый ТР участника: ТР_нов = ТР_стар × (1 − β), где β берётся из rating.yml.
    *
    * @param participantId идентификатор участника, пропустившего или снявшегося со старта
-   * @param ratingSheet   лист текущего рейтинга с ТР участников
+   * @param ratingSheet   лист текущего ранга с ТР участников
    * @return новый ТР участника, округлённый до двух знаков
-   * @throws IllegalArgumentException если участника нет в листе рейтинга
+   * @throws IllegalArgumentException если участника нет в листе ранга
    */
   public BigDecimal calculate(String participantId, RatingSheet ratingSheet) {
     Objects.requireNonNull(participantId, "Идентификатор участника не указан");
-    Objects.requireNonNull(ratingSheet, "Лист рейтинга не указан");
+    Objects.requireNonNull(ratingSheet, "Лист ранга не указан");
     BigDecimal currentRank = currentRankOf(participantId, ratingSheet);
     return currentRank.multiply(BigDecimal.ONE.subtract(penalty))
         .setScale(RANK_SCALE, RoundingMode.HALF_UP);
@@ -38,6 +38,6 @@ public class SkipOrDnfPenaltyCalculator {
         .findFirst()
         .map(RatingEntry::currentRank)
         .orElseThrow(() -> new IllegalArgumentException(
-            "Участник с идентификатором «" + participantId + "» не найден в листе рейтинга"));
+            "Участник с идентификатором «" + participantId + "» не найден в листе ранга"));
   }
 }

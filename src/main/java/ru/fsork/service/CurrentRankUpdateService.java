@@ -31,21 +31,21 @@ public class CurrentRankUpdateService {
   private final AgeGroupValidator ageGroupValidator = new AgeGroupValidator();
 
   /**
-   * Рассчитывает новый рейтинг зачёта по результатам старта. Каждый пол обновляется отдельно.
+   * Рассчитывает новый ранг зачёта по результатам старта. Каждый пол обновляется отдельно.
    * Финишировавшие участники получают ТР_нов = (1 − α) × ТР_стар + α × Ri, где Ri рассчитывается по группам протокола.
    * Участники листа без результата (не стартовавшие, снятые, отсутствующие в протоколе) получают штраф ТР_нов = ТР_стар × (1 − β).
    * Участники, впервые финишировавшие, считаются с ТР_стар = 0.
    * Затем ТР каждого пола нормализуется так, чтобы лидер этого пола имел 100 баллов.
    *
    * @param protocol    протокол прошедшего старта
-   * @param ratingSheets текущий рейтинг того же зачёта
-   * @return новый рейтинг зачёта; участников не меньше, чем в исходном листе каждого пола
+   * @param ratingSheets текущий ранг того же зачёта
+   * @return новый ранг зачёта; участников не меньше, чем в исходном листе каждого пола
    */
   public RatingSheets update(CompetitionProtocol protocol, RatingSheets ratingSheets) {
     Objects.requireNonNull(protocol, "Протокол соревнования не указан");
-    Objects.requireNonNull(ratingSheets, "Рейтинг зачёта не указан");
+    Objects.requireNonNull(ratingSheets, "Ранг зачёта не указан");
     if (protocol.competition().series() != ratingSheets.series()) {
-      throw new IllegalArgumentException("Зачёт протокола не совпадает с зачётом листа рейтинга");
+      throw new IllegalArgumentException("Зачёт протокола не совпадает с зачётом листа ранга");
     }
     return new RatingSheets(
         updateSheet(protocol, ratingSheets.male()),

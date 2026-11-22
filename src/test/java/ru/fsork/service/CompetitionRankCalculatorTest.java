@@ -122,7 +122,7 @@ class CompetitionRankCalculatorTest {
     assertEquals(new BigDecimal("10.64"), result.comparativeRank());
   }
 
-  // Нет ни одного ТР в листе рейтинга: Rсор берётся из таблицы для 12 лет - 50.
+  // Нет ни одного ТР в листе ранга: Rсор берётся из таблицы для 12 лет - 50.
   @Test
   void fallsBackToAgeGroupTableWhenNoCurrentRanksAvailable() {
     GroupResults group = group(AgeGroup.M12, finishedList(3));

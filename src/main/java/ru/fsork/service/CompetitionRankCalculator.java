@@ -35,12 +35,12 @@ public class CompetitionRankCalculator {
    * Если рассчитать невозможно (нет участников с ТР), возвращается значение из таблицы «Ранг возрастной группы».
    *
    * @param groupResults результаты возрастной группы
-   * @param ratingSheet  лист текущего рейтинга с ТР участников
+   * @param ratingSheet  лист текущего ранга с ТР участников
    * @return ранг соревнований для группы
    */
   public GroupComparativeRank calculate(GroupResults groupResults, RatingSheet ratingSheet) {
     Objects.requireNonNull(groupResults, "Результаты группы не указаны");
-    Objects.requireNonNull(ratingSheet, "Лист рейтинга не указан");
+    Objects.requireNonNull(ratingSheet, "Лист ранга не указан");
     AgeGroup group = groupResults.group();
     List<ParticipantResult> competitors = countedParticipants(groupResults);
     List<BigDecimal> currentRanks = currentRanksOf(competitors, ratingSheet);

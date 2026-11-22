@@ -5,7 +5,7 @@ import java.util.Objects;
 import java.util.stream.Stream;
 
 /**
- * Рейтинг одного зачёта: лист мужчин и лист женщин. Оба листа относятся к одному зачёту,
+ * Ранг одного зачёта: лист мужчин и лист женщин. Оба листа относятся к одному зачёту,
  * и каждый содержит участников только своего пола.
  */
 public record RatingSheets(RatingSheet male, RatingSheet female) {
@@ -15,7 +15,7 @@ public record RatingSheets(RatingSheet male, RatingSheet female) {
     Objects.requireNonNull(female, "Лист женщин не указан");
     if (male.gender() != Gender.MALE || female.gender() != Gender.FEMALE) {
       throw new IllegalArgumentException(
-          "Листы рейтинга должны соответствовать полу: мужской лист — MALE, женский — FEMALE");
+          "Листы ранга должны соответствовать полу: мужской лист — MALE, женский — FEMALE");
     }
     if (male.series() != female.series()) {
       throw new IllegalArgumentException("Листы мужчин и женщин относятся к разным зачётам");
@@ -23,11 +23,11 @@ public record RatingSheets(RatingSheet male, RatingSheet female) {
   }
 
   /**
-   * Создаёт рейтинг зачёта, раскладывая записи по полу. Порядок записей внутри каждого пола сохраняется.
+   * Создаёт ранг зачёта, раскладывая записи по полу. Порядок записей внутри каждого пола сохраняется.
    * Если участников какого-либо пола нет, соответствующий лист пуст.
    */
   public static RatingSheets of(RatingSeries series, List<RatingEntry> entries) {
-    Objects.requireNonNull(entries, "Записи листа рейтинга не указаны");
+    Objects.requireNonNull(entries, "Записи листа ранга не указаны");
     return new RatingSheets(
         new RatingSheet(series, Gender.MALE, entriesOf(entries, Gender.MALE)),
         new RatingSheet(series, Gender.FEMALE, entriesOf(entries, Gender.FEMALE)));

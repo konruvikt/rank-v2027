@@ -31,7 +31,7 @@ class RatingSheetsTest {
     assertEquals(List.of(), sheets.sheetOf(Gender.FEMALE).entries());
   }
 
-  // entries() возвращает записи обоих листов: сначала мужские, затем женские. Для проверок по всему рейтингу.
+  // entries() возвращает записи обоих листов: сначала мужские, затем женские. Для проверок по всему рангу.
   @Test
   void entriesReturnsMaleThenFemaleEntries() {
     RatingSheets sheets = RatingSheets.of(RatingSeries.FOREST, List.of(WOMAN_W18, MAN_M18));
@@ -48,11 +48,11 @@ class RatingSheetsTest {
     IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
         () -> new RatingSheets(femaleAsMale, women));
 
-    assertEquals("Листы рейтинга должны соответствовать полу: мужской лист — MALE, женский — FEMALE",
+    assertEquals("Листы ранга должны соответствовать полу: мужской лист — MALE, женский — FEMALE",
         error.getMessage());
   }
 
-  // Листы мужчин и женщин должны относиться к одному зачёту: иначе рейтинг собран из разных зачётов.
+  // Листы мужчин и женщин должны относиться к одному зачёту: иначе ранг собран из разных зачётов.
   @Test
   void sheetsOfDifferentSeriesAreRejectedWithRussianMessage() {
     RatingSheet men = new RatingSheet(RatingSeries.FOREST, Gender.MALE, List.of());

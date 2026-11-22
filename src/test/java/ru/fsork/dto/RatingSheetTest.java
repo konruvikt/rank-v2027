@@ -17,7 +17,7 @@ class RatingSheetTest {
     IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
         () -> new RatingSheet(RatingSeries.FOREST, Gender.MALE, List.of(woman)));
 
-    assertEquals("Участник «Фамилия Имя» из группы W18 не относится к листу рейтинга мужчин", error.getMessage());
+    assertEquals("Участник «Фамилия Имя» из группы W18 не относится к листу ранга мужчин", error.getMessage());
   }
 
   // Мужской лист с мужчиной из группы M18 создаётся без ошибок, записи сохраняются в том же порядке.

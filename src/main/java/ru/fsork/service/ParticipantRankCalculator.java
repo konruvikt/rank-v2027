@@ -30,13 +30,13 @@ public class ParticipantRankCalculator {
    * N — число финишировавших; если финишировал один участник, принимается N = 2.
    *
    * @param groupResults результаты возрастной группы
-   * @param ratingSheet  лист текущего рейтинга с ТР участников (для расчёта Rсор)
+   * @param ratingSheet  лист текущего ранга с ТР участников (для расчёта Rсор)
    * @param k            коэффициент типа старта: 0,15 при раздельном старте, 0,30 при общем
    * @return ранги Ri участников с результатом, в порядке протокола; значение Ri хранится в поле currentRank
    */
   public List<RatingEntry> calculate(GroupResults groupResults, RatingSheet ratingSheet, BigDecimal k) {
     Objects.requireNonNull(groupResults, "Результаты группы не указаны");
-    Objects.requireNonNull(ratingSheet, "Лист рейтинга не указан");
+    Objects.requireNonNull(ratingSheet, "Лист ранга не указан");
     Objects.requireNonNull(k, "Коэффициент типа старта не указан");
     if (k.signum() < 0 || k.compareTo(BigDecimal.ONE) > 0) {
       throw new IllegalArgumentException("Коэффициент типа старта должен быть от 0 до 1 включительно");

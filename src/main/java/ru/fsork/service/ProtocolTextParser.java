@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import ru.fsork.dto.AgeGroup;
-import ru.fsork.dto.Gender;
 import ru.fsork.dto.GroupResults;
 import ru.fsork.dto.ParticipantResult;
 import ru.fsork.dto.RatingSheets;
@@ -21,7 +20,7 @@ class ProtocolTextParser {
   private static final Pattern GROUP_HEADER = Pattern.compile(
       "(?<gender>[ЖМ])\\s*(?:(?<age>\\d{2})[A-Za-z]*|(?<final>финал))");
 
-  // Открытый класс «О - КЛАСС» в рейтинге не участвует (README, 3.2), его таблица имеет другие столбцы.
+  // Открытый класс «О - КЛАСС» в ранге не участвует (README, 3.2), его таблица имеет другие столбцы.
   private static final Pattern OPEN_CLASS_HEADER = Pattern.compile("О\\s*-\\s*КЛАСС");
 
   // Служебные строки, которые повторяются на страницах PDF и не содержат данных участников:
@@ -42,11 +41,11 @@ class ProtocolTextParser {
   /**
    * Разбирает текст протокола.
    * Строки до первой группы (название, дата, предупреждение) пропускаются.
-   * После разбора каждому участнику присваивается id из листа рейтинга, если его удалось сопоставить.
+   * После разбора каждому участнику присваивается id из листа ранга, если его удалось сопоставить.
    *
    * @param fileName    имя файла, нужно только для сообщений об ошибках
    * @param text        текст протокола, полученный из PDF
-   * @param ratingSheets рейтинг того же зачёта, по листам мужчин и женщин сопоставляются id
+   * @param ratingSheets ранг того же зачёта, по листам мужчин и женщин сопоставляются id
    * @return группы в порядке следования в протоколе; открытый класс исключён
    * @throws ProtocolException если строка не распознана или в протоколе нет ни одной группы
    */
@@ -77,18 +76,28 @@ class ProtocolTextParser {
     if (sections.isEmpty()) {
       throw new ProtocolException("В протоколе «" + fileName + "» не найдено ни одной возрастной группы");
     }
-    return sections.stream()
+    List<Section> groupSections = sections.stream()
         .filter(section -> !section.isOpenClass())
-        .map(section -> new GroupResults(section.ageGroup(), section.participants().stream()
-            .map(result -> withMappedParticipantId(result, section.ageGroup().gender(), ratingSheets))
-            .toList()))
         .toList();
+    List<String> participantIds = participantIdMapper.findParticipantIds(queriesOf(groupSections), ratingSheets);
+    List<GroupResults> groups = new ArrayList<>();
+    int nextIndex = 0;
+    for (Section section : groupSections) {
+      List<ParticipantResult> participants = new ArrayList<>();
+      for (ParticipantResult result : section.participants()) {
+        participants.add(result.withParticipantId(participantIds.get(nextIndex++)));
+      }
+      groups.add(new GroupResults(section.ageGroup(), participants));
+    }
+    return groups;
   }
 
-  private ParticipantResult withMappedParticipantId(ParticipantResult result, Gender gender, RatingSheets ratingSheets) {
-    String participantId = participantIdMapper.findParticipantId(
-        result.lastName(), result.firstName(), result.birthYear(), result.team(), gender, ratingSheets);
-    return result.withParticipantId(participantId);
+  private static List<ParticipantIdMapper.Query> queriesOf(List<Section> groupSections) {
+    return groupSections.stream()
+        .flatMap(section -> section.participants().stream()
+            .map(result -> new ParticipantIdMapper.Query(result.lastName(), result.firstName(), result.birthYear(),
+                result.team(), section.ageGroup().gender())))
+        .toList();
   }
 
   private static AgeGroup ageGroupOf(Matcher header, String fileName, int lineNumber, String line) {

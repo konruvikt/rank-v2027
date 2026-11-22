@@ -47,7 +47,7 @@ class SkipOrDnfPenaltyCalculatorTest {
     assertEquals(new BigDecimal("32.66"), result);
   }
 
-  // Участник без ТР в листе рейтинга не может быть оштрафован: сообщаем об этом понятной ошибкой.
+  // Участник без ТР в листе ранга не может быть оштрафован: сообщаем об этом понятной ошибкой.
   @Test
   void unknownParticipantIsRejectedWithRussianMessage() {
     RatingSheet sheet = sheet(rating("p1", "50"));
@@ -55,7 +55,7 @@ class SkipOrDnfPenaltyCalculatorTest {
     IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
         () -> calculator.calculate("missing", sheet));
 
-    assertEquals("Участник с идентификатором «missing» не найден в листе рейтинга", exception.getMessage());
+    assertEquals("Участник с идентификатором «missing» не найден в листе ранга", exception.getMessage());
   }
 
   @Test
