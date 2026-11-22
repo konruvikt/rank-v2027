@@ -63,8 +63,9 @@ public class ProtocolParserService {
       RatingSheets ratingSheets) {
     Competition competition = competitionOf(filePath, level, series, startType);
     String text = textSource.apply(filePath);
-    List<GroupResults> groups = textParser.parse(filePath, text, competition.date().getYear(), ratingSheets);
-    return new CompetitionProtocol(competition, groups);
+    ProtocolTextParser.ParseResult parsed = textParser.parse(filePath, text, competition.date().getYear(),
+        ratingSheets);
+    return new CompetitionProtocol(competition, parsed.groups(), parsed.ignoredResults());
   }
 
   private static Competition competitionOf(String filePath, CompetitionLevel level, RatingSeries series,

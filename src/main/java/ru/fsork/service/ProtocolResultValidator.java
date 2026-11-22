@@ -1,7 +1,7 @@
 package ru.fsork.service;
 
 import java.time.Duration;
-import java.util.logging.Logger;
+import java.util.Optional;
 import ru.fsork.dto.AgeGroup;
 import ru.fsork.dto.ParticipantResult;
 
@@ -9,12 +9,10 @@ import ru.fsork.dto.ParticipantResult;
  * Проверки результата участника при разборе протокола. Результат, который не проходит проверку, не учитывается.
  * <ul>
  *   <li>Время финиша больше трёх часов считается ошибкой протокола.</li>
- *   <li>Год рождения из протокола должен соответствовать возрастной группе (см. {@link AgeGroupValidator}).</li>
+ *   <li>Год рождения из протокола должен соответствовать возрастной группе с допуском ±1 год (см. {@link AgeGroupValidator}).</li>
  * </ul>
  */
 class ProtocolResultValidator {
-
-  private static final Logger LOG = Logger.getLogger(ProtocolResultValidator.class.getName());
 
   static final Duration MAX_TIME = Duration.ofHours(3);
 
@@ -25,18 +23,17 @@ class ProtocolResultValidator {
   }
 
   /**
-   * Проверяет год рождения участника по возрастной группе. Несоответствие записывается в лог как игнорируемый результат.
+   * Проверяет год рождения участника по возрастной группе.
    *
-   * @return true, если год рождения соответствует группе или не распознан
+   * @return сообщение о проигнорированном результате, или пусто, если год рождения соответствует группе или не распознан
    */
-  boolean fitsAgeGroup(String fileName, AgeGroup group, ParticipantResult result, int competitionYear) {
+  Optional<String> ageGroupViolation(String fileName, AgeGroup group, ParticipantResult result, int competitionYear) {
     try {
       ageGroupValidator.validate(result.lastName() + " " + result.firstName(), group, result.birthYear(),
           competitionYear);
-      return true;
+      return Optional.empty();
     } catch (IllegalArgumentException e) {
-      LOG.warning("Протокол «" + fileName + "»: результат проигнорирован. " + e.getMessage());
-      return false;
+      return Optional.of("Протокол «" + fileName + "»: результат проигнорирован. " + e.getMessage());
     }
   }
 }

@@ -33,17 +33,32 @@ class ProtocolResultValidatorTest {
     assertFalse(validator.isSlow(withoutTime(2010)));
   }
 
-  // М10 в 2026: 2026 − 10 = 2016. Год 2016 и младше допустим, 2015 (уже 11 лет) — результат игнорируется.
+  // М10 в 2026: 2026 − 10 = 2016, с допуском 2015. Год 2014 (на два года старше границы) — результат игнорируется
+  // с сообщением в лог; 2015 (на год старше, допуск) — результат учитывается.
   @Test
-  void birthYearOutsideGroupDoesNotFit() {
-    assertFalse(validator.fitsAgeGroup(FILE_NAME, AgeGroup.M10, finished(Duration.ofMinutes(20), 2015), COMPETITION_YEAR));
-    assertTrue(validator.fitsAgeGroup(FILE_NAME, AgeGroup.M10, finished(Duration.ofMinutes(20), 2016), COMPETITION_YEAR));
+  void birthYearBeyondOneYearToleranceIsViolation() {
+    assertTrue(validator.ageGroupViolation(FILE_NAME, AgeGroup.M10, finished(Duration.ofMinutes(20), 2014),
+        COMPETITION_YEAR).isPresent());
+    assertTrue(validator.ageGroupViolation(FILE_NAME, AgeGroup.M10, finished(Duration.ofMinutes(20), 2015),
+        COMPETITION_YEAR).isEmpty());
+  }
+
+  // Сообщение о игнорируемом результате содержит имя файла, участника, группу и допустимый год рождения.
+  @Test
+  void violationMessageNamesFileParticipantAndAllowedBirthYear() {
+    String message = validator.ageGroupViolation(FILE_NAME, AgeGroup.M10, finished(Duration.ofMinutes(20), 2014),
+        COMPETITION_YEAR).orElseThrow();
+
+    assertTrue(message.startsWith("Протокол «test.pdf»: результат проигнорирован."), message);
+    assertTrue(message.contains("Иванов Иван"), message);
+    assertTrue(message.contains("2015 год рождения и младше"), message);
   }
 
   // Год рождения не распознан при разборе: соответствие проверить нельзя, поэтому результат учитывается.
   @Test
   void unknownBirthYearFits() {
-    assertTrue(validator.fitsAgeGroup(FILE_NAME, AgeGroup.M10, finished(Duration.ofMinutes(20), null), COMPETITION_YEAR));
+    assertTrue(validator.ageGroupViolation(FILE_NAME, AgeGroup.M10, finished(Duration.ofMinutes(20), null),
+        COMPETITION_YEAR).isEmpty());
   }
 
   private static ParticipantResult finished(Duration time, Integer birthYear) {

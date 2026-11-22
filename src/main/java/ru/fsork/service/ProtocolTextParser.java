@@ -2,6 +2,7 @@ package ru.fsork.service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.logging.Logger;
 import ru.fsork.dto.AgeGroup;
 import ru.fsork.dto.GroupResults;
@@ -25,23 +26,25 @@ class ProtocolTextParser {
   /**
    * Разбирает текст протокола.
    * Строки до первой группы (название, дата, предупреждение) пропускаются.
-   * Результаты дольше трёх часов и участники с годом рождения вне своей группы пропускаются (см. {@link ProtocolResultValidator}).
+   * Результаты дольше трёх часов и участники с годом рождения вне допуска своей группы пропускаются (см. {@link ProtocolResultValidator}).
+   * Каждый пропущенный результат записывается в лог и в список {@link ParseResult#ignoredResults()}.
    * После разбора каждому оставшемуся участнику присваивается id из листа ранга, если его удалось сопоставить.
    *
    * @param fileName        имя файла, нужно только для сообщений и логов
    * @param text            текст протокола, полученный из PDF
    * @param competitionYear год соревнования, по нему проверяется год рождения участников
    * @param ratingSheets    ранг того же зачёта, по листам мужчин и женщин сопоставляются id
-   * @return группы в порядке следования в протоколе; открытый класс исключён
+   * @return группы в порядке следования в протоколе (открытый класс исключён) и сообщения о проигнорированных результатах
    * @throws ProtocolException если строка не распознана или в протоколе нет ни одной группы
    */
-  List<GroupResults> parse(String fileName, String text, int competitionYear, RatingSheets ratingSheets) {
+  ParseResult parse(String fileName, String text, int competitionYear, RatingSheets ratingSheets) {
     ProtocolFormat format = formatDetector.detect(fileName, text);
     List<Section> sections = sectionsOf(format, fileName, text);
     if (sections.isEmpty()) {
       throw new ProtocolException("В протоколе «" + fileName + "» не найдено ни одной возрастной группы");
     }
-    List<Section> groupSections = validSections(fileName, sections, competitionYear);
+    List<String> ignoredResults = new ArrayList<>();
+    List<Section> groupSections = validSections(fileName, sections, competitionYear, ignoredResults);
     List<String> participantIds = participantIdMapper.findParticipantIds(queriesOf(groupSections), ratingSheets);
     List<GroupResults> groups = new ArrayList<>();
     int nextIndex = 0;
@@ -52,7 +55,7 @@ class ProtocolTextParser {
       }
       groups.add(new GroupResults(section.ageGroup(), participants));
     }
-    return groups;
+    return new ParseResult(groups, ignoredResults);
   }
 
   private static List<Section> sectionsOf(ProtocolFormat format, String fileName, String text) {
@@ -101,7 +104,8 @@ class ProtocolTextParser {
     }
   }
 
-  private List<Section> validSections(String fileName, List<Section> sections, int competitionYear) {
+  private List<Section> validSections(String fileName, List<Section> sections, int competitionYear,
+      List<String> ignoredResults) {
     List<Section> groupSections = sections.stream()
         .filter(section -> !section.isOpenClass())
         .toList();
@@ -110,14 +114,31 @@ class ProtocolTextParser {
         .filter(resultValidator::isSlow)
         .count();
     if (slowCount > 0) {
-      LOG.warning("Протокол «" + fileName + "»: проигнорировано результатов больше трёх часов: " + slowCount);
+      ignore(ignoredResults, "Протокол «" + fileName + "»: проигнорировано результатов больше трёх часов: " + slowCount);
     }
-    return groupSections.stream()
-        .map(section -> new Section(section.ageGroup(), section.participants().stream()
-            .filter(result -> !resultValidator.isSlow(result))
-            .filter(result -> resultValidator.fitsAgeGroup(fileName, section.ageGroup(), result, competitionYear))
-            .toList()))
-        .toList();
+    List<Section> valid = new ArrayList<>();
+    for (Section section : groupSections) {
+      List<ParticipantResult> kept = new ArrayList<>();
+      for (ParticipantResult result : section.participants()) {
+        if (resultValidator.isSlow(result)) {
+          continue;
+        }
+        Optional<String> violation = resultValidator.ageGroupViolation(fileName, section.ageGroup(), result,
+            competitionYear);
+        if (violation.isPresent()) {
+          ignore(ignoredResults, violation.get());
+        } else {
+          kept.add(result);
+        }
+      }
+      valid.add(new Section(section.ageGroup(), kept));
+    }
+    return valid;
+  }
+
+  private static void ignore(List<String> ignoredResults, String message) {
+    LOG.warning(message);
+    ignoredResults.add(message);
   }
 
   private static List<ParticipantIdMapper.Query> queriesOf(List<Section> groupSections) {
@@ -126,6 +147,12 @@ class ProtocolTextParser {
             .map(result -> new ParticipantIdMapper.Query(result.lastName(), result.firstName(), result.birthYear(),
                 result.team(), section.ageGroup().gender())))
         .toList();
+  }
+
+  /**
+   * Группы протокола и сообщения о проигнорированных результатах (для лога и листа «Метаданные»).
+   */
+  record ParseResult(List<GroupResults> groups, List<String> ignoredResults) {
   }
 
   /**

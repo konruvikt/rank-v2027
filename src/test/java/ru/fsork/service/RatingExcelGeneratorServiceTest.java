@@ -381,6 +381,23 @@ class RatingExcelGeneratorServiceTest {
         exception.getMessage());
   }
 
+  // Проигнорированные результаты протокола дублируются на листе «Метаданные»: каждое сообщение — отдельной строкой.
+  @Test
+  void ignoredResultsAreListedInMetadataSheet() throws IOException {
+    String message = "Протокол «20260502 Онежская весна классика.pdf»: результат проигнорирован. Участник Кобкина Алиса"
+        + " с годом рождения 2014 не может выступать в группе Ж10 в 2026 году: допустим 2015 год рождения и младше";
+    RatingFileRequest request = new RatingFileRequest(
+        RatingSheets.of(RatingSeries.FOREST, List.of(male("a", "Алексеев", "80"))),
+        RatingSheets.of(RatingSeries.FOREST, List.of()),
+        eventDirectory(), null, protocolFile(), List.of(message));
+
+    Path file = generator.generateRatingFile(request);
+
+    try (XSSFWorkbook workbook = open(file)) {
+      assertEquals(message, metadataValue(workbook.getSheet("Метаданные"), "Проигнорированный результат"));
+    }
+  }
+
   // Пустой ранг: нечего записывать — понятная ошибка на русском языке.
   @Test
   void emptyRatingIsRejectedWithRussianMessage() {

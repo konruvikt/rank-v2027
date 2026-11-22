@@ -35,7 +35,7 @@ class ProtocolTextParserTest {
         12 Макарова Ксения 2018 Istoc 830 н/с
         """;
 
-    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET);
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET).groups();
 
     assertEquals(1, groups.size());
     assertEquals(AgeGroup.W10, groups.get(0).group());
@@ -55,27 +55,48 @@ class ProtocolTextParserTest {
         2 Быстрый Иван 2010 Лидер 836 00:15:30 2 39
         """;
 
-    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET);
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET).groups();
 
     assertEquals(1, groups.get(0).participants().size());
     assertEquals("Быстрый", groups.get(0).participants().get(0).lastName());
   }
 
-  // Год рождения не соответствует группе: М10 в 2026 — 2026 − 10 = 2016, допустим 2016 и младше.
-  // Участник 2015 г.р. (уже 11 лет) игнорируется, участник 2016 г.р. остаётся.
+  // Год рождения не соответствует группе: М10 в 2026 — 2026 − 10 = 2016, с допуском 2015.
+  // Участник 2014 г.р. (на два года старше границы) игнорируется; участники 2015 г.р. (допуск на один год) и 2016 г.р. остаются.
   @Test
   void participantWithBirthYearOutsideGroupIsIgnored() {
     String text = """
         М10
         п/п Фамилия, Имя Г.р Разр. Команда Номер Результат Место Отст. Очки
-        1 Старшый Олег 2015 Лидер 101 00:20:00 1 40
-        2 Младший Коля 2016 Лидер 102 00:21:00 2 39
+        1 Старшый Олег 2014 Лидер 101 00:20:00 1 40
+        2 Средний Петя 2015 Лидер 103 00:20:30 2 39
+        3 Младший Коля 2016 Лидер 102 00:21:00 3 38
         """;
 
-    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET);
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET).groups();
 
-    assertEquals(1, groups.get(0).participants().size());
-    assertEquals("Младший", groups.get(0).participants().get(0).lastName());
+    assertEquals(2, groups.get(0).participants().size());
+    assertEquals("Средний", groups.get(0).participants().get(0).lastName());
+    assertEquals("Младший", groups.get(0).participants().get(1).lastName());
+  }
+
+  // Игнорируемые результаты попадают в список сообщений для листа «Метаданные»: участник 2014 г.р. в М10 (возраст)
+  // и «Медленный» 03:00:01 (время, на 1 с больше границы). Итого два сообщения, каждое — о своём основании.
+  @Test
+  void ignoredResultsAreReturnedWithAgeAndTimeMessages() {
+    String text = """
+        М10
+        п/п Фамилия, Имя Г.р Разр. Команда Номер Результат Место Отст. Очки
+        1 Старшый Олег 2014 Лидер 101 00:20:00 1 40
+        2 Медленный Пётр 2016 Лидер 102 03:00:01 2 39
+        3 Младший Коля 2016 Лидер 103 00:21:00 3 38
+        """;
+
+    List<String> ignored = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET).ignoredResults();
+
+    assertEquals(2, ignored.size(), ignored.toString());
+    assertTrue(ignored.stream().anyMatch(message -> message.contains("2015 год рождения и младше")), ignored.toString());
+    assertTrue(ignored.stream().anyMatch(message -> message.contains("больше трёх часов")), ignored.toString());
   }
 
   // Резервная строка «13 РЕРЕЗВ 733 н/с» — не участник соревнования, в состав группы не попадает.
@@ -89,7 +110,7 @@ class ProtocolTextParserTest {
         13 РЕРЕЗВ 733 н/с
         """;
 
-    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET);
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET).groups();
 
     assertEquals(1, groups.get(0).participants().size());
     assertEquals("Вангонен", groups.get(0).participants().get(0).lastName());
@@ -107,7 +128,7 @@ class ProtocolTextParserTest {
         1 Гарамов Александр 2015 3р Лидер 715 00:16:47 1 40
         """;
 
-    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET);
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET).groups();
 
     assertEquals(List.of(AgeGroup.W14, AgeGroup.M12), groups.stream().map(GroupResults::group).toList());
   }
@@ -127,7 +148,7 @@ class ProtocolTextParserTest {
         3 Каменщиков Марк 2011 1р ППКУ 347 00:51:07 3 +16:49 35
         """;
 
-    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET);
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET).groups();
 
     assertEquals(1, groups.size());
     assertEquals(3, groups.get(0).participants().size());
@@ -145,7 +166,7 @@ class ProtocolTextParserTest {
         1 Вангонен Полина 2016 1ю Лидер 835 00:15:30 1 40
         """;
 
-    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET);
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET).groups();
 
     assertEquals(1, groups.size());
     assertEquals(AgeGroup.W10, groups.get(0).group());
@@ -161,7 +182,7 @@ class ProtocolTextParserTest {
         1 Гришман Денис 1981 мс Лидер 117 00:35:35 1 40
         """;
 
-    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET);
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET).groups();
 
     assertEquals(2, groups.size());
     assertEquals(AgeGroup.M20, groups.get(0).group());
@@ -184,7 +205,7 @@ class ProtocolTextParserTest {
         SFR event centre. Copyright (C) Sportservice Ltd. 2007 - 2026
         """;
 
-    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET);
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET).groups();
 
     assertEquals(1, groups.size());
     assertEquals(AgeGroup.W14, groups.get(0).group());
@@ -203,7 +224,7 @@ class ProtocolTextParserTest {
         1 Петров Иван 2005 Лидер 101 00:20:00 1
         """;
 
-    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET);
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET).groups();
 
     assertEquals(1, groups.size());
     assertEquals(AgeGroup.W14, groups.get(0).group());
@@ -222,7 +243,7 @@ class ProtocolTextParserTest {
         1 Гришман Денис 1981 мс Лидер 117 00:35:35 1 40
         """;
 
-    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET);
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET).groups();
 
     assertEquals(List.of(AgeGroup.W21, AgeGroup.M21), groups.stream().map(GroupResults::group).toList());
   }
@@ -333,7 +354,7 @@ class ProtocolTextParserTest {
         1 Лахманова Татьяна Ивановна 1987 мс КУЗЬМОЛОВО 207 00:39:36 1
         """;
 
-    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET);
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET).groups();
 
     assertEquals(List.of(AgeGroup.W10, AgeGroup.W21), groups.stream().map(GroupResults::group).toList());
     assertEquals(2, groups.get(0).participants().size());
@@ -353,7 +374,7 @@ class ProtocolTextParserTest {
     RatingSheets sheet = RatingSheets.of(RatingSeries.FOREST, List.of(
         new RatingEntry("m-a", "Иван", "Иванов", 2010, "Лидер", AgeGroup.M16, new BigDecimal("100"))));
 
-    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, sheet);
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, sheet).groups();
 
     assertEquals("m-a", groups.get(0).participants().get(0).participantId());
   }}

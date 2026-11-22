@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.Row;
@@ -40,6 +41,7 @@ import ru.fsork.dto.RatingSheets;
 public class RatingExcelGeneratorService {
 
   private static final String METADATA_SHEET_NAME = "Метаданные";
+  private static final String IGNORED_RESULT_LABEL = "Проигнорированный результат";
   private static final Pattern EVENT_FOLDER_DATE = Pattern.compile("(\\d{8})_.+");
   private static final DateTimeFormatter EVENT_DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd");
   private static final DateTimeFormatter DISPLAY_DATE_FORMAT = DateTimeFormatter.ofPattern("dd.MM.yyyy");
@@ -95,7 +97,7 @@ public class RatingExcelGeneratorService {
     LocalDate eventDate = eventDateOf(targetDirectory);
     String generatedAt = LocalDateTime.now(clock).format(GENERATED_AT_FORMAT);
     List<MetadataItem> metadata = metadataOf(ratingSheets, targetDirectory, eventDate,
-        previousRatingFile, request.protocolFile(), generatedAt);
+        previousRatingFile, request.protocolFile(), generatedAt, request.ignoredResults());
     Path file = targetDirectory.resolve(fileName(eventDate));
     writeWorkbook(file, ratingSheets, previousSheets, metadata);
     return file;
@@ -139,15 +141,18 @@ public class RatingExcelGeneratorService {
   }
 
   private static List<MetadataItem> metadataOf(RatingSheets ratingSheets, Path targetDirectory, LocalDate eventDate,
-      Path previousRatingFile, Path protocolFile, String generatedAt) {
-    return List.of(
-        new MetadataItem("Дата и время генерации", generatedAt),
-        new MetadataItem("Соревнование", folderNameOf(targetDirectory)),
-        new MetadataItem("Дата соревнования", eventDate.format(DISPLAY_DATE_FORMAT)),
-        new MetadataItem("Зачёт", ratingSheets.series().name()),
-        new MetadataItem("Файл протокола", protocolFile.getFileName().toString()),
-        new MetadataItem("Файл предыдущего ранга",
-            previousRatingFile == null ? NO_PREVIOUS_RATING : previousRatingFile.getFileName().toString()));
+      Path previousRatingFile, Path protocolFile, String generatedAt, List<String> ignoredResults) {
+    return Stream.concat(
+            Stream.of(
+                new MetadataItem("Дата и время генерации", generatedAt),
+                new MetadataItem("Соревнование", folderNameOf(targetDirectory)),
+                new MetadataItem("Дата соревнования", eventDate.format(DISPLAY_DATE_FORMAT)),
+                new MetadataItem("Зачёт", ratingSheets.series().name()),
+                new MetadataItem("Файл протокола", protocolFile.getFileName().toString()),
+                new MetadataItem("Файл предыдущего ранга",
+                    previousRatingFile == null ? NO_PREVIOUS_RATING : previousRatingFile.getFileName().toString())),
+            ignoredResults.stream().map(message -> new MetadataItem(IGNORED_RESULT_LABEL, message)))
+        .toList();
   }
 
   private static void writeWorkbook(Path file, RatingSheets ratingSheets, RatingSheets previousSheets,

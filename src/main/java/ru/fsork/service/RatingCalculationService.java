@@ -64,7 +64,7 @@ public class RatingCalculationService {
         + ", женщин " + rating.female().entries().size());
     Path protocolFile = resourcesDirectory.resolve(params.protocolPath());
     Path file = excelGenerator.generateRatingFile(new RatingFileRequest(rating, previousRating,
-        protocolFile.getParent(), previousRatingFile, protocolFile));
+        protocolFile.getParent(), previousRatingFile, protocolFile, protocolWithIds.ignoredResults()));
     LOG.info("Ранг сохранён в файл: " + file.toAbsolutePath());
     return file;
   }
