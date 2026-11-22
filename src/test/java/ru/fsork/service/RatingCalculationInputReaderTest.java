@@ -28,12 +28,12 @@ class RatingCalculationInputReaderTest {
 
   private final ByteArrayOutputStream output = new ByteArrayOutputStream();
 
-  // Номера выбора: уровень 3 — ONEGO_SPRING (третий в CompetitionLevel), зачёт 1 — FOREST, тип старта 1 — SEPARATE.
+  // Номера выбора: уровень 4 — ONEGO_SPRING (четвёртый в CompetitionLevel), зачёт 1 — FOREST, тип старта 1 — SEPARATE.
   @Test
   void readsAllParametersFromNumberedChoicesAndTexts() {
     String previous = Path.of("ratings", "20260420_ранг.xlsx").toString();
 
-    RatingCalculationParams params = read("3", "1", "1", PROTOCOL, previous);
+    RatingCalculationParams params = read("4", "1", "1", PROTOCOL, previous);
 
     assertEquals(CompetitionLevel.ONEGO_SPRING, params.level());
     assertEquals(RatingSeries.FOREST, params.series());
@@ -42,20 +42,20 @@ class RatingCalculationInputReaderTest {
     assertEquals(Path.of(previous), params.previousRatingFile());
   }
 
-  // Уровней девять. Ввод «abc», «0» и «10» — недопустимые номера: запрос повторяется, пока не введён «3».
+  // Уровней шесть. Ввод «abc», «0» и «7» — недопустимые номера: запрос повторяется, пока не введён «4».
   // Подсказка показывает допустимый диапазон.
   @Test
   void invalidChoiceIsAskedAgain() {
-    RatingCalculationParams params = read("abc", "0", "10", "3", "1", "1", PROTOCOL, "");
+    RatingCalculationParams params = read("abc", "0", "7", "4", "1", "1", PROTOCOL, "");
 
     assertEquals(CompetitionLevel.ONEGO_SPRING, params.level());
-    assertTrue(output().contains("от 1 до 9"), output());
+    assertTrue(output().contains("от 1 до 6"), output());
   }
 
   // Пустой путь к протоколу не принимается: запрос повторяется, пока не введён непустой путь.
   @Test
   void blankProtocolPathIsAskedAgain() {
-    RatingCalculationParams params = read("3", "1", "1", "", "   ", PROTOCOL, "");
+    RatingCalculationParams params = read("4", "1", "1", "", "   ", PROTOCOL, "");
 
     assertEquals(PROTOCOL, params.protocolPath());
   }
@@ -63,7 +63,7 @@ class RatingCalculationInputReaderTest {
   // Пустой ввод вместо пути предыдущего ранга означает первый расчёт: предыдущего файла нет.
   @Test
   void blankPreviousRatingMeansFirstRating() {
-    RatingCalculationParams params = read("3", "2", "2", PROTOCOL, "");
+    RatingCalculationParams params = read("4", "2", "2", PROTOCOL, "");
 
     assertEquals(RatingSeries.PARK, params.series());
     assertEquals(StartType.MASS, params.startType());
@@ -75,7 +75,7 @@ class RatingCalculationInputReaderTest {
   void backslashesInProtocolPathAreReplacedWithSlashes() {
     String windowsPath = PROTOCOL.replace('/', '\\');
 
-    RatingCalculationParams params = read("3", "1", "1", windowsPath, "");
+    RatingCalculationParams params = read("4", "1", "1", windowsPath, "");
 
     assertEquals(PROTOCOL, params.protocolPath());
   }
@@ -85,7 +85,7 @@ class RatingCalculationInputReaderTest {
   void quotesAroundPreviousRatingPathAreRemoved() {
     String previous = Path.of("ratings", "20260420_ранг.xlsx").toString();
 
-    RatingCalculationParams params = read("3", "1", "1", PROTOCOL, "\"" + previous + "\"");
+    RatingCalculationParams params = read("4", "1", "1", PROTOCOL, "\"" + previous + "\"");
 
     assertEquals(Path.of(previous), params.previousRatingFile());
   }
@@ -94,7 +94,7 @@ class RatingCalculationInputReaderTest {
   @Test
   void closedInputIsReportedInRussian() {
     IllegalStateException exception = assertThrows(IllegalStateException.class,
-        () -> read("3", "1"));
+        () -> read("4", "1"));
 
     assertTrue(exception.getMessage().contains("Ввод прерван"), exception.getMessage());
   }
@@ -102,7 +102,7 @@ class RatingCalculationInputReaderTest {
   // Перед первым вопросом выводится приветствие, а каждый вопрос подписан номером шага из пяти.
   @Test
   void promptsShowHeaderAndStepNumbers() {
-    read("3", "1", "1", PROTOCOL, "");
+    read("4", "1", "1", PROTOCOL, "");
 
     String text = output();
     assertTrue(text.startsWith("Введите необходимые для расчёта данные"), text);
@@ -116,7 +116,7 @@ class RatingCalculationInputReaderTest {
   // Оба пути вводятся относительно одной папки: src\main\resources. Обе подсказки называют эту папку.
   @Test
   void pathPromptsNameTheFolderTheyAreRelativeTo() {
-    read("3", "1", "1", PROTOCOL, "");
+    read("4", "1", "1", PROTOCOL, "");
 
     String text = output();
     assertTrue(text.contains("Шаг 4/5. Путь к протоколу относительно папки src\\main\\resources"), text);
@@ -156,7 +156,7 @@ class RatingCalculationInputReaderTest {
   void startSettingsAreAskedWithoutProtocolPrompt() {
     SeasonStart start = new SeasonStart("20260502_Онежская_весна_классика", PROTOCOL);
 
-    StartSettings settings = reader("3", "1").readStartSettings(start);
+    StartSettings settings = reader("4", "1").readStartSettings(start);
 
     assertEquals(new StartSettings(CompetitionLevel.ONEGO_SPRING, StartType.SEPARATE), settings);
     String text = output();
