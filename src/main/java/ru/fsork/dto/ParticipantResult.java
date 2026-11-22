@@ -6,6 +6,7 @@ import java.util.Objects;
 /**
  * Результат участника на соревновании.
  * Время хранится с точностью до секунды. Для участника со статусом FINISHED обязательны место и время.
+ * Идентификатор участника может быть null: он присваивается после сопоставления с рейтингом.
  */
 public record ParticipantResult(
     String participantId,
@@ -16,7 +17,6 @@ public record ParticipantResult(
     Duration time) {
 
   public ParticipantResult {
-    Objects.requireNonNull(participantId, "Идентификатор участника не указан");
     Objects.requireNonNull(firstName, "Имя участника не указано");
     Objects.requireNonNull(lastName, "Фамилия участника не указана");
     Objects.requireNonNull(status, "Статус участника не указан");
@@ -39,5 +39,9 @@ public record ParticipantResult(
 
   public boolean hasResult() {
     return status == ParticipantStatus.FINISHED;
+  }
+
+  public ParticipantResult withParticipantId(String participantId) {
+    return new ParticipantResult(participantId, firstName, lastName, status, place, time);
   }
 }
