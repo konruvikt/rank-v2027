@@ -10,6 +10,7 @@ import ru.fsork.dto.CompetitionProtocol;
 import ru.fsork.dto.ParticipantResult;
 import ru.fsork.dto.RatingCalculationParams;
 import ru.fsork.dto.RatingEntry;
+import ru.fsork.dto.RatingFileRequest;
 import ru.fsork.dto.RatingSheets;
 
 /**
@@ -24,7 +25,7 @@ public class RatingCalculationService {
 
   private final Path resourcesDirectory;
   private final RatingExcelParserService ratingParser = new RatingExcelParserService();
-  private final ProtocolParserService protocolParser = new ProtocolParserService();
+  private final ProtocolParserService protocolParser;
   private final ParticipantIdAssigner idAssigner = new ParticipantIdAssigner();
   private final CurrentRankUpdateService rankUpdater = new CurrentRankUpdateService();
   private final RatingExcelGeneratorService excelGenerator = new RatingExcelGeneratorService();
@@ -34,7 +35,12 @@ public class RatingCalculationService {
   }
 
   RatingCalculationService(Path resourcesDirectory) {
+    this(resourcesDirectory, new ProtocolParserService());
+  }
+
+  RatingCalculationService(Path resourcesDirectory, ProtocolParserService protocolParser) {
     this.resourcesDirectory = Objects.requireNonNull(resourcesDirectory, "Каталог ресурсов не указан");
+    this.protocolParser = Objects.requireNonNull(protocolParser, "Разбор протокола не указан");
   }
 
   /**
@@ -57,8 +63,8 @@ public class RatingCalculationService {
     LOG.info("Ранг рассчитан: мужчин " + rating.male().entries().size()
         + ", женщин " + rating.female().entries().size());
     Path protocolFile = resourcesDirectory.resolve(params.protocolPath());
-    Path file = excelGenerator.generateRatingFile(rating, protocolFile.getParent(), previousRatingFile,
-        protocolFile);
+    Path file = excelGenerator.generateRatingFile(new RatingFileRequest(rating, previousRating,
+        protocolFile.getParent(), previousRatingFile, protocolFile));
     LOG.info("Ранг сохранён в файл: " + file.toAbsolutePath());
     return file;
   }

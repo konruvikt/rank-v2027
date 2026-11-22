@@ -18,13 +18,22 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import ru.fsork.dto.AgeGroup;
 import ru.fsork.dto.RatingEntry;
+import ru.fsork.dto.RatingFileRequest;
 import ru.fsork.dto.RatingSeries;
 import ru.fsork.dto.RatingSheets;
 
 class RatingExcelParserServiceTest {
 
+  // Порядок значений в тестовых строках: id, фамилия, имя, год рождения, команда, группа, ранг.
+  private static final List<String> VALUE_TITLES = List.of(
+      RatingColumn.PARTICIPANT_ID.title(), RatingColumn.LAST_NAME.title(), RatingColumn.FIRST_NAME.title(),
+      RatingColumn.BIRTH_YEAR.title(), RatingColumn.TEAM.title(), RatingColumn.GROUP.title(),
+      RatingColumn.RANK.title());
   private static final List<String> HEADERS = List.of(
-      "№", "ID участника", "Фамилия", "Имя", "Год рождения", "Команда", "Группа", "Ранг");
+      RatingColumn.PLACE.title(), RatingColumn.LAST_NAME.title(), RatingColumn.FIRST_NAME.title(),
+      RatingColumn.BIRTH_YEAR.title(), RatingColumn.TEAM.title(), RatingColumn.GROUP.title(),
+      RatingColumn.RANK.title(), RatingColumn.PREVIOUS_RANK.title(), RatingColumn.RANK_CHANGE.title(),
+      RatingColumn.PREVIOUS_PLACE.title(), RatingColumn.PLACE_CHANGE.title(), RatingColumn.PARTICIPANT_ID.title());
 
   private final RatingExcelParserService service = new RatingExcelParserService();
 
@@ -34,11 +43,12 @@ class RatingExcelParserServiceTest {
   // Лист «Мужчины»: id m-1, Иванов Иван, 2010 г.р., команда «Лидер», группа M14, ранг 61,38 — читается как есть.
   // Лист «Женщины»: участница без года рождения и без команды (пустые ячейки) — год null, команда пустая строка.
   // Ранг 90 записан числом без дробной части, после чтения он приводится к двум знакам: 90,00.
+  // Столбцы предыдущего ранга и изменения в файле есть, но парсеру не нужны — они игнорируются.
   @Test
   void readsMaleAndFemaleEntriesWithIdsNamesYearsTeamsGroupsAndRanks() throws IOException {
-    Path file = writeRatingFile(tempDir.resolve("rating.xlsx"), "FOREST",
-        List.<Object[]>of(row(1, "m-1", "Иванов", "Иван", 2010, "Лидер", "M14", 61.38)),
-        List.<Object[]>of(row(1, "w-1", "Смирнова", "Мария", null, "", "W18", 90)));
+    Path file = writeRatingFile(tempDir.resolve("rating.xlsx"), "FOREST", HEADERS,
+        List.<Object[]>of(rowOf(HEADERS, "m-1", "Иванов", "Иван", 2010, "Лидер", "M14", 61.38)),
+        List.<Object[]>of(rowOf(HEADERS, "w-1", "Смирнова", "Мария", null, "", "W18", 90)));
 
     RatingSheets sheets = service.parse(file, RatingSeries.FOREST);
 
@@ -48,11 +58,43 @@ class RatingExcelParserServiceTest {
         new BigDecimal("90.00"))), sheets.female().entries());
   }
 
+  // Столбцы читаются по заголовкам, а не по позициям: старый макет, где «ID участника» стоит во втором столбце
+  // (сразу после номера), читается так же, как новый.
+  @Test
+  void columnsAreFoundByTitleRegardlessOfOrder() throws IOException {
+    List<String> oldLayout = List.of(RatingColumn.PLACE.title(), RatingColumn.PARTICIPANT_ID.title(),
+        RatingColumn.LAST_NAME.title(), RatingColumn.FIRST_NAME.title(), RatingColumn.BIRTH_YEAR.title(),
+        RatingColumn.TEAM.title(), RatingColumn.GROUP.title(), RatingColumn.RANK.title());
+    Path file = writeRatingFile(tempDir.resolve("old.xlsx"), "FOREST", oldLayout,
+        List.<Object[]>of(rowOf(oldLayout, "m-1", "Иванов", "Иван", 2010, "Лидер", "M14", 100)),
+        List.of());
+
+    RatingSheets sheets = service.parse(file, RatingSeries.FOREST);
+
+    assertEquals(List.of(new RatingEntry("m-1", "Иван", "Иванов", 2010, "Лидер", AgeGroup.M14,
+        new BigDecimal("100.00"))), sheets.male().entries());
+  }
+
+  // В листе нет столбца «Ранг»: ошибка на русском языке называет отсутствующий столбец и лист.
+  @Test
+  void missingRequiredColumnIsRejectedWithRussianMessageNamingColumn() throws IOException {
+    List<String> withoutRank = List.of(RatingColumn.PLACE.title(), RatingColumn.PARTICIPANT_ID.title(),
+        RatingColumn.LAST_NAME.title(), RatingColumn.FIRST_NAME.title(), RatingColumn.BIRTH_YEAR.title(),
+        RatingColumn.TEAM.title(), RatingColumn.GROUP.title());
+    Path file = writeRatingFile(tempDir.resolve("no_rank.xlsx"), "FOREST", withoutRank, List.of(), List.of());
+
+    IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+        () -> service.parse(file, RatingSeries.FOREST));
+
+    assertTrue(exception.getMessage().contains("«Ранг»"), exception.getMessage());
+    assertTrue(exception.getMessage().contains("«Мужчины»"), exception.getMessage());
+  }
+
   // Лист «Женщины» без строк данных (только заголовок) означает, что женщин в ранге нет.
   @Test
   void sheetWithOnlyHeaderGivesNoEntries() throws IOException {
-    Path file = writeRatingFile(tempDir.resolve("rating.xlsx"), "FOREST",
-        List.<Object[]>of(row(1, "m-1", "Иванов", "Иван", 2010, "Лидер", "M14", 100)),
+    Path file = writeRatingFile(tempDir.resolve("rating.xlsx"), "FOREST", HEADERS,
+        List.<Object[]>of(rowOf(HEADERS, "m-1", "Иванов", "Иван", 2010, "Лидер", "M14", 100)),
         List.of());
 
     RatingSheets sheets = service.parse(file, RatingSeries.FOREST);
@@ -64,7 +106,7 @@ class RatingExcelParserServiceTest {
   // В файле записан зачёт PARK, а расчёт ведётся по FOREST: ранги разных зачётов смешивать нельзя.
   @Test
   void ratingOfAnotherSeriesIsRejectedWithRussianMessage() throws IOException {
-    Path file = writeRatingFile(tempDir.resolve("rating.xlsx"), "PARK", List.of(), List.of());
+    Path file = writeRatingFile(tempDir.resolve("rating.xlsx"), "PARK", HEADERS, List.of(), List.of());
 
     IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
         () -> service.parse(file, RatingSeries.FOREST));
@@ -76,8 +118,8 @@ class RatingExcelParserServiceTest {
   // Группа «M99» не существует. Ошибка должна указать значение и номер строки в листе (заголовок — строка 1, данные — со строки 2).
   @Test
   void unknownAgeGroupIsRejectedWithRowNumber() throws IOException {
-    Path file = writeRatingFile(tempDir.resolve("rating.xlsx"), "FOREST",
-        List.<Object[]>of(row(1, "m-1", "Иванов", "Иван", 2010, "Лидер", "M99", 100)),
+    Path file = writeRatingFile(tempDir.resolve("rating.xlsx"), "FOREST", HEADERS,
+        List.<Object[]>of(rowOf(HEADERS, "m-1", "Иванов", "Иван", 2010, "Лидер", "M99", 100)),
         List.of());
 
     IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
@@ -90,8 +132,8 @@ class RatingExcelParserServiceTest {
   // Участница из группы W18 в листе «Мужчины» не должна попасть в ранг мужчин: это ошибка данных.
   @Test
   void womanInMaleSheetIsRejected() throws IOException {
-    Path file = writeRatingFile(tempDir.resolve("rating.xlsx"), "FOREST",
-        List.<Object[]>of(row(1, "w-1", "Смирнова", "Мария", 2000, "Лидер", "W18", 90)),
+    Path file = writeRatingFile(tempDir.resolve("rating.xlsx"), "FOREST", HEADERS,
+        List.<Object[]>of(rowOf(HEADERS, "w-1", "Смирнова", "Мария", 2000, "Лидер", "W18", 90)),
         List.of());
 
     assertThrows(IllegalArgumentException.class, () -> service.parse(file, RatingSeries.FOREST));
@@ -110,34 +152,35 @@ class RatingExcelParserServiceTest {
   // Ранг, записанный RatingExcelGeneratorService, читается обратно без потерь: те же id, годы, команды, группы и ранги.
   // Порядок записей совпадает с сортировкой по рангу (100,00 → 81,85 → 61,38), поэтому сравнение списков корректно.
   @Test
-  void ratingWrittenByGeneratorIsReadBackUnchanged() {
-    Path eventDir = tempDir.resolve("20260502_Онежская_весна_классика");
+  void ratingWrittenByGeneratorIsReadBackUnchanged() throws IOException {
+    Path eventDir = Files.createDirectories(tempDir.resolve("20260502_Онежская_весна_классика"));
     RatingSheets written = RatingSheets.of(RatingSeries.FOREST, List.of(
         new RatingEntry("m-1", "Иван", "Иванов", 2010, "Лидер", AgeGroup.M14, new BigDecimal("100.00")),
         new RatingEntry("m-2", "Олег", "Сидоров", null, "", AgeGroup.M35, new BigDecimal("81.85")),
         new RatingEntry("w-1", "Мария", "Смирнова", 2000, "Истоки", AgeGroup.W18, new BigDecimal("61.38"))));
-    new RatingExcelGeneratorService().generateRatingFile(written, createDirectory(eventDir), null,
-        eventDir.resolve("20260502 Онежская весна классика.pdf"));
+    new RatingExcelGeneratorService().generateRatingFile(new RatingFileRequest(written,
+        RatingSheets.of(RatingSeries.FOREST, List.of()), eventDir, null,
+        eventDir.resolve("20260502 Онежская весна классика.pdf")));
 
     RatingSheets read = service.parse(eventDir.resolve("20260502_ранг.xlsx"), RatingSeries.FOREST);
 
     assertEquals(written, read);
   }
 
-  private Path writeRatingFile(Path file, String seriesName, List<Object[]> maleRows, List<Object[]> femaleRows)
-      throws IOException {
+  private Path writeRatingFile(Path file, String seriesName, List<String> headers, List<Object[]> maleRows,
+      List<Object[]> femaleRows) throws IOException {
     try (XSSFWorkbook workbook = new XSSFWorkbook();
          OutputStream out = Files.newOutputStream(file)) {
-      writeSheet(workbook.createSheet("Мужчины"), maleRows);
-      writeSheet(workbook.createSheet("Женщины"), femaleRows);
+      writeSheet(workbook.createSheet("Мужчины"), headers, maleRows);
+      writeSheet(workbook.createSheet("Женщины"), headers, femaleRows);
       writeRow(workbook.createSheet("Метаданные").createRow(0), "Зачёт", seriesName);
       workbook.write(out);
     }
     return file;
   }
 
-  private static void writeSheet(Sheet sheet, List<Object[]> rows) {
-    writeRow(sheet.createRow(0), HEADERS.toArray());
+  private static void writeSheet(Sheet sheet, List<String> headers, List<Object[]> rows) {
+    writeRow(sheet.createRow(0), headers.toArray());
     for (int index = 0; index < rows.size(); index++) {
       writeRow(sheet.createRow(index + 1), rows.get(index));
     }
@@ -159,15 +202,15 @@ class RatingExcelParserServiceTest {
     }
   }
 
-  private static Object[] row(Object... values) {
-    return values;
-  }
-
-  private static Path createDirectory(Path directory) {
-    try {
-      return Files.createDirectories(directory);
-    } catch (IOException e) {
-      throw new IllegalStateException(e);
+  // Строка данных в порядке столбцов листа: значения раскладываются по заголовкам, отсутствующие столбцы пропускаются.
+  private static Object[] rowOf(List<String> headers, Object... values) {
+    Object[] row = new Object[headers.size()];
+    for (int index = 0; index < values.length; index++) {
+      int column = headers.indexOf(VALUE_TITLES.get(index));
+      if (column >= 0) {
+        row[column] = values[index];
+      }
     }
+    return row;
   }
 }

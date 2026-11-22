@@ -8,7 +8,10 @@ import java.math.RoundingMode;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
@@ -33,14 +36,11 @@ public class RatingExcelParserService {
   private static final String FEMALE_SHEET = "Женщины";
   private static final String METADATA_SHEET = "Метаданные";
   private static final String SERIES_LABEL = "Зачёт";
-  private static final int ID_COLUMN = 1;
-  private static final int LAST_NAME_COLUMN = 2;
-  private static final int FIRST_NAME_COLUMN = 3;
-  private static final int BIRTH_YEAR_COLUMN = 4;
-  private static final int TEAM_COLUMN = 5;
-  private static final int GROUP_COLUMN = 6;
-  private static final int RANK_COLUMN = 7;
+  private static final List<RatingColumn> REQUIRED_COLUMNS = List.of(RatingColumn.PARTICIPANT_ID,
+      RatingColumn.LAST_NAME, RatingColumn.FIRST_NAME, RatingColumn.BIRTH_YEAR, RatingColumn.TEAM,
+      RatingColumn.GROUP, RatingColumn.RANK);
   private static final int RANK_SCALE = 2;
+  private static final int HEADER_ROW = 0;
   private static final int FIRST_DATA_ROW = 1;
   private static final DataFormatter FORMATTER = new DataFormatter();
 
@@ -92,14 +92,35 @@ public class RatingExcelParserService {
 
   private static RatingSheet readSheet(XSSFWorkbook workbook, String sheetName, RatingSeries series, Gender gender) {
     Sheet sheet = sheetNamed(workbook, sheetName);
+    Map<RatingColumn, Integer> columns = columnsOf(sheet, sheetName);
     List<RatingEntry> entries = new ArrayList<>();
     for (int rowIndex = FIRST_DATA_ROW; rowIndex <= sheet.getLastRowNum(); rowIndex++) {
       Row row = sheet.getRow(rowIndex);
       if (row != null) {
-        entries.add(readEntry(row, sheetName));
+        entries.add(readEntry(row, sheetName, columns));
       }
     }
     return new RatingSheet(series, gender, entries);
+  }
+
+  private static Map<RatingColumn, Integer> columnsOf(Sheet sheet, String sheetName) {
+    Map<String, Integer> indexByTitle = new HashMap<>();
+    Row header = sheet.getRow(HEADER_ROW);
+    if (header != null) {
+      for (Cell cell : header) {
+        indexByTitle.put(textOf(cell), cell.getColumnIndex());
+      }
+    }
+    Map<RatingColumn, Integer> columns = new EnumMap<>(RatingColumn.class);
+    for (RatingColumn column : REQUIRED_COLUMNS) {
+      Integer index = indexByTitle.get(column.title());
+      if (index == null) {
+        throw new IllegalArgumentException("В листе «" + sheetName + "» файла ранга нет столбца «"
+            + column.title() + "»");
+      }
+      columns.put(column, index);
+    }
+    return columns;
   }
 
   private static Sheet sheetNamed(XSSFWorkbook workbook, String sheetName) {
@@ -110,16 +131,20 @@ public class RatingExcelParserService {
     return sheet;
   }
 
-  private static RatingEntry readEntry(Row row, String sheetName) {
+  private static RatingEntry readEntry(Row row, String sheetName, Map<RatingColumn, Integer> columns) {
     String location = "листе «" + sheetName + "», строка " + (row.getRowNum() + 1);
     return new RatingEntry(
-        textOf(row.getCell(ID_COLUMN)),
-        textOf(row.getCell(FIRST_NAME_COLUMN)),
-        textOf(row.getCell(LAST_NAME_COLUMN)),
-        birthYearOf(row.getCell(BIRTH_YEAR_COLUMN), location),
-        textOf(row.getCell(TEAM_COLUMN)),
-        ageGroupOf(textOf(row.getCell(GROUP_COLUMN)), location),
-        rankOf(row.getCell(RANK_COLUMN), location));
+        textOf(cellOf(row, columns, RatingColumn.PARTICIPANT_ID)),
+        textOf(cellOf(row, columns, RatingColumn.FIRST_NAME)),
+        textOf(cellOf(row, columns, RatingColumn.LAST_NAME)),
+        birthYearOf(cellOf(row, columns, RatingColumn.BIRTH_YEAR), location),
+        textOf(cellOf(row, columns, RatingColumn.TEAM)),
+        ageGroupOf(textOf(cellOf(row, columns, RatingColumn.GROUP)), location),
+        rankOf(cellOf(row, columns, RatingColumn.RANK), location));
+  }
+
+  private static Cell cellOf(Row row, Map<RatingColumn, Integer> columns, RatingColumn column) {
+    return row.getCell(columns.get(column));
   }
 
   private static AgeGroup ageGroupOf(String text, String location) {

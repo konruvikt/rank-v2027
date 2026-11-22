@@ -3,6 +3,7 @@ package ru.fsork.service;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
+import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -12,38 +13,41 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
-import org.apache.poi.ss.usermodel.Font;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import ru.fsork.dto.Gender;
 import ru.fsork.dto.RatingEntry;
+import ru.fsork.dto.RatingFileRequest;
+import ru.fsork.dto.RatingSeries;
 import ru.fsork.dto.RatingSheet;
 import ru.fsork.dto.RatingSheets;
 
 /**
  * Формирует Excel-файл ранга (.xlsx) с листами «Мужчины», «Женщины» и «Метаданные».
  * Имя файла: {дата}_ранг.xlsx, где дата — префикс ГГГГММДД_ из имени папки соревнования.
+ * На листах участников: первая строка и первые три столбца закреплены, включён фильтр, id участника — последний столбец.
  */
 public class RatingExcelGeneratorService {
 
   private static final String METADATA_SHEET_NAME = "Метаданные";
-  private static final List<String> HEADERS = List.of(
-      "№", "ID участника", "Фамилия", "Имя", "Год рождения", "Команда", "Группа", "Ранг");
-  private static final int RANK_COLUMN = HEADERS.size() - 1;
-  private static final int RANK_SCALE = 2;
-  private static final String RANK_FORMAT = "0.00";
   private static final Pattern EVENT_FOLDER_DATE = Pattern.compile("(\\d{8})_.+");
   private static final DateTimeFormatter EVENT_DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd");
   private static final DateTimeFormatter DISPLAY_DATE_FORMAT = DateTimeFormatter.ofPattern("dd.MM.yyyy");
   private static final DateTimeFormatter GENERATED_AT_FORMAT = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss");
   private static final String NO_PREVIOUS_RATING = "отсутствует (первый ранг)";
+  private static final int RANK_SCALE = 2;
+  private static final int FROZEN_COLUMNS = 3;
+  private static final int FROZEN_ROWS = 1;
   private static final Comparator<RatingEntry> BY_RANK_DESC = Comparator
       .comparing(RatingEntry::currentRank, Comparator.reverseOrder())
       .thenComparing(RatingEntry::lastName)
@@ -61,25 +65,26 @@ public class RatingExcelGeneratorService {
   }
 
   /**
-   * Создаёт файл ранга в директории соревнования с листами мужчин и женщин.
+   * Создаёт файл ранга в папке соревнования с листами мужчин и женщин.
    * Если участников какого-либо пола нет, соответствующий лист содержит только заголовок.
    *
-   * @param ratingSheets        ранг зачёта с уже рассчитанными рангами
-   * @param targetDirectory     существующая папка соревнования, имя которой начинается с ГГГГММДД_
-   * @param previousRatingFile  файл предыдущего ранга, попадает в метаданные; {@code null}, если ранг первый
-   * @param protocolFile        файл протокола, по которому обновлён ранг, попадает в метаданные
-   * @throws IllegalArgumentException если ранг пуст, папка не существует, её имя не содержит дату
-   *                                  или файл предыдущего ранга не найден
+   * @param request текущий и предыдущий ранг зачёта, папка соревнования, файлы предыдущего ранга и протокола
    * @return путь к записанному файлу ранга
+   * @throws IllegalArgumentException если ранг пуст, зачёты рангов не совпадают, папка не существует,
+   *                                  её имя не содержит дату или файл предыдущего ранга не найден
    * @throws UncheckedIOException     если файл не удалось записать
    */
-  public Path generateRatingFile(RatingSheets ratingSheets, Path targetDirectory, Path previousRatingFile,
-      Path protocolFile) {
-    Objects.requireNonNull(ratingSheets, "Ранг зачёта не указан");
-    Objects.requireNonNull(targetDirectory, "Директория для файлов ранга не указана");
-    Objects.requireNonNull(protocolFile, "Файл протокола не указан");
+  public Path generateRatingFile(RatingFileRequest request) {
+    RatingSheets ratingSheets = request.ratingSheets();
+    RatingSheets previousSheets = request.previousRatingSheets();
+    Path targetDirectory = request.targetDirectory();
+    Path previousRatingFile = request.previousRatingFile();
     if (ratingSheets.entries().isEmpty()) {
       throw new IllegalArgumentException("Лист ранга пуст: нечего записывать в Excel-файл");
+    }
+    if (previousSheets.series() != ratingSheets.series()) {
+      throw new IllegalArgumentException("Предыдущий ранг относится к зачёту " + previousSheets.series().name()
+          + ", а записывается ранг зачёта " + ratingSheets.series().name());
     }
     if (!Files.isDirectory(targetDirectory)) {
       throw new IllegalArgumentException("Директория для файла ранга не существует: " + targetDirectory);
@@ -90,9 +95,9 @@ public class RatingExcelGeneratorService {
     LocalDate eventDate = eventDateOf(targetDirectory);
     String generatedAt = LocalDateTime.now(clock).format(GENERATED_AT_FORMAT);
     List<MetadataItem> metadata = metadataOf(ratingSheets, targetDirectory, eventDate,
-        previousRatingFile, protocolFile, generatedAt);
+        previousRatingFile, request.protocolFile(), generatedAt);
     Path file = targetDirectory.resolve(fileName(eventDate));
-    writeWorkbook(file, ratingSheets, metadata);
+    writeWorkbook(file, ratingSheets, previousSheets, metadata);
     return file;
   }
 
@@ -145,53 +150,100 @@ public class RatingExcelGeneratorService {
             previousRatingFile == null ? NO_PREVIOUS_RATING : previousRatingFile.getFileName().toString()));
   }
 
-  private static void writeWorkbook(Path file, RatingSheets ratingSheets, List<MetadataItem> metadata) {
+  private static void writeWorkbook(Path file, RatingSheets ratingSheets, RatingSheets previousSheets,
+      List<MetadataItem> metadata) {
     try (XSSFWorkbook workbook = new XSSFWorkbook();
          OutputStream out = Files.newOutputStream(file)) {
-      CellStyle boldStyle = boldStyle(workbook);
-      CellStyle rankStyle = rankStyle(workbook);
+      RatingExcelStyles styles = new RatingExcelStyles(workbook);
       for (Gender gender : Gender.values()) {
         Sheet sheet = workbook.createSheet(sheetName(gender));
-        writeRatingSheet(sheet, sortedEntriesOf(ratingSheets.sheetOf(gender)), boldStyle, rankStyle);
+        writeRatingSheet(sheet, ratingSheets.sheetOf(gender), previousSheets.sheetOf(gender),
+            ratingSheets.series(), styles);
       }
-      writeMetadata(workbook.createSheet(METADATA_SHEET_NAME), metadata, boldStyle);
+      writeMetadata(workbook.createSheet(METADATA_SHEET_NAME), metadata, styles.header());
       workbook.write(out);
     } catch (IOException e) {
       throw new UncheckedIOException("Не удалось записать файл ранга " + file, e);
     }
   }
 
-  private static void writeRatingSheet(Sheet sheet, List<RatingEntry> sortedEntries, CellStyle headerStyle,
-      CellStyle rankStyle) {
-    writeHeader(sheet, headerStyle);
+  private static void writeRatingSheet(Sheet sheet, RatingSheet ratingSheet, RatingSheet previousSheet,
+      RatingSeries series, RatingExcelStyles styles) {
+    List<RatingEntry> sortedEntries = sortedEntriesOf(ratingSheet);
+    Map<String, PreviousStanding> previousById = previousStandingsOf(previousSheet);
+    writeHeader(sheet, styles.header());
     for (int index = 0; index < sortedEntries.size(); index++) {
-      writeEntry(sheet.createRow(index + 1), index + 1, sortedEntries.get(index), rankStyle);
+      int place = index + 1;
+      writeEntry(sheet.createRow(place), place, sortedEntries.get(index), previousById,
+          sortedEntries.size(), series, styles);
     }
-    autoSizeColumns(sheet, HEADERS.size());
+    sheet.createFreezePane(FROZEN_COLUMNS, FROZEN_ROWS);
+    sheet.setAutoFilter(new CellRangeAddress(0, sortedEntries.size(), 0, RatingColumn.values().length - 1));
+    autoSizeColumns(sheet, RatingColumn.values().length);
+  }
+
+  private static Map<String, PreviousStanding> previousStandingsOf(RatingSheet previousSheet) {
+    Map<String, PreviousStanding> standings = new HashMap<>();
+    List<RatingEntry> previousEntries = sortedEntriesOf(previousSheet);
+    for (int index = 0; index < previousEntries.size(); index++) {
+      RatingEntry entry = previousEntries.get(index);
+      standings.put(entry.participantId(), new PreviousStanding(entry.currentRank(), index + 1));
+    }
+    return standings;
   }
 
   private static void writeHeader(Sheet sheet, CellStyle style) {
     Row header = sheet.createRow(0);
-    for (int column = 0; column < HEADERS.size(); column++) {
-      Cell cell = header.createCell(column);
-      cell.setCellValue(HEADERS.get(column));
+    for (RatingColumn column : RatingColumn.values()) {
+      Cell cell = header.createCell(column.ordinal());
+      cell.setCellValue(column.title());
       cell.setCellStyle(style);
     }
   }
 
-  private static void writeEntry(Row row, int place, RatingEntry entry, CellStyle rankStyle) {
-    row.createCell(0).setCellValue(place);
-    row.createCell(1).setCellValue(entry.participantId());
-    row.createCell(2).setCellValue(entry.lastName());
-    row.createCell(3).setCellValue(entry.firstName());
+  private static void writeEntry(Row row, int place, RatingEntry entry, Map<String, PreviousStanding> previousById,
+      int participants, RatingSeries series, RatingExcelStyles styles) {
+    setNumber(row, RatingColumn.PLACE, place);
+    setText(row, RatingColumn.LAST_NAME, entry.lastName());
+    setText(row, RatingColumn.FIRST_NAME, entry.firstName());
     if (entry.birthYear() != null) {
-      row.createCell(4).setCellValue(entry.birthYear());
+      setNumber(row, RatingColumn.BIRTH_YEAR, entry.birthYear());
     }
-    row.createCell(5).setCellValue(entry.team());
-    row.createCell(6).setCellValue(entry.group().name());
-    Cell rank = row.createCell(RANK_COLUMN);
-    rank.setCellValue(entry.currentRank().setScale(RANK_SCALE, RoundingMode.HALF_UP).doubleValue());
-    rank.setCellStyle(rankStyle);
+    setText(row, RatingColumn.TEAM, entry.team());
+    setText(row, RatingColumn.GROUP, entry.group().name());
+    BigDecimal rank = entry.currentRank().setScale(RANK_SCALE, RoundingMode.HALF_UP);
+    Cell rankCell = setNumber(row, RatingColumn.RANK, rank.doubleValue());
+    rankCell.setCellStyle(styles.rank(series, RankGradient.positionOf(place, participants)));
+    PreviousStanding previous = previousById.get(entry.participantId());
+    if (previous != null) {
+      writeChanges(row, place, rank, previous, styles);
+    }
+    setText(row, RatingColumn.PARTICIPANT_ID, entry.participantId());
+  }
+
+  private static void writeChanges(Row row, int place, BigDecimal rank, PreviousStanding previous,
+      RatingExcelStyles styles) {
+    BigDecimal previousRank = previous.rank().setScale(RANK_SCALE, RoundingMode.HALF_UP);
+    BigDecimal rankChange = rank.subtract(previousRank);
+    int placeChange = previous.place() - place;
+    setNumber(row, RatingColumn.PREVIOUS_RANK, previousRank.doubleValue())
+        .setCellStyle(styles.previousRank());
+    setNumber(row, RatingColumn.RANK_CHANGE, rankChange.doubleValue())
+        .setCellStyle(styles.rankChange(rankChange.signum()));
+    setNumber(row, RatingColumn.PREVIOUS_PLACE, previous.place())
+        .setCellStyle(styles.previousPlace());
+    setNumber(row, RatingColumn.PLACE_CHANGE, placeChange)
+        .setCellStyle(styles.placeChange(Integer.signum(placeChange)));
+  }
+
+  private static Cell setNumber(Row row, RatingColumn column, double value) {
+    Cell cell = row.createCell(column.ordinal());
+    cell.setCellValue(value);
+    return cell;
+  }
+
+  private static void setText(Row row, RatingColumn column, String value) {
+    row.createCell(column.ordinal()).setCellValue(value);
   }
 
   private static void writeMetadata(Sheet sheet, List<MetadataItem> metadata, CellStyle labelStyle) {
@@ -206,24 +258,13 @@ public class RatingExcelGeneratorService {
     autoSizeColumns(sheet, 2);
   }
 
-  private static CellStyle boldStyle(XSSFWorkbook workbook) {
-    Font font = workbook.createFont();
-    font.setBold(true);
-    CellStyle style = workbook.createCellStyle();
-    style.setFont(font);
-    return style;
-  }
-
-  private static CellStyle rankStyle(XSSFWorkbook workbook) {
-    CellStyle style = workbook.createCellStyle();
-    style.setDataFormat(workbook.createDataFormat().getFormat(RANK_FORMAT));
-    return style;
-  }
-
   private static void autoSizeColumns(Sheet sheet, int columnCount) {
     for (int column = 0; column < columnCount; column++) {
       sheet.autoSizeColumn(column);
     }
+  }
+
+  private record PreviousStanding(BigDecimal rank, int place) {
   }
 
   private record MetadataItem(String label, String value) {

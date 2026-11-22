@@ -17,24 +17,51 @@ import ru.fsork.dto.GroupResults;
 import ru.fsork.dto.ParticipantResult;
 import ru.fsork.dto.ParticipantStatus;
 import ru.fsork.dto.RatingSeries;
-import ru.fsork.dto.RatingSheet;
 import ru.fsork.dto.RatingSheets;
 import ru.fsork.dto.StartType;
 
 class ProtocolParserServiceTest {
 
-  private static final String ONEGO_SPRING_PROTOCOL = "FOREST/2026/20260502_Онежская_весна_классика/20260502 Онежская весна классика.pdf";
+  private static final String PROTOCOL = "FOREST/2026/20260502_Онежская_весна_классика/20260502 Онежская весна классика.pdf";
   private static final String MISSING_PROTOCOL = "FOREST/2026/20260101_Несуществующий_турнир/20260101 Несуществующий турнир.pdf";
+
+  // Синтетический протокол: все фамилии и команды вымышленные, структура строк совпадает с PDF-протоколом.
+  // Групп пять: Ж10, Ж16, М12, М20 (пустая), М21. Открытый класс «О - КЛАСС» в результат не попадает.
+  // Участников: Ж10 — 3 (строка 13 «РЕРЕЗВ» пропущена), Ж16 — 1, М12 — 2, М20 — 0, М21 — 1, итого 7.
+  private static final String SYNTHETIC_TEXT = """
+      Онежская весна 2026 - Кросс - классика (0830021811Я) -
+      02.05.2026
+      Ж10RR
+      п/п Фамилия, Имя Г.р Разр. Команда Номер Результат Место Отст. Очки
+      1 Алексеева Вера 2016 1ю Лидер 835 00:15:30 1 40
+      2 Белова Дарья 2016 2р Истоки 836 00:16:10 2 +0:40 38
+      12 Смирнова Ксения 2016 Истоки 830 н/с
+      13 РЕРЕЗВ 733 н/с
+      Ж16
+      п/п Фамилия, Имя Г.р Разр. Команда Номер Результат Место Отст. Очки
+      1 Куликова Милана 2010 кмс Istoc 414 00:20:00 1 40
+      М12RT
+      п/п Фамилия, Имя Г.р Разр. Команда Номер Результат Место Отст. Очки
+      1 Васильев Илья 2014 кмс Лидер 712 00:14:00 1 40
+      2 Громов Пётр 2014 1р Истоки 713 снят
+      М20
+      п/п Фамилия, Имя Г.р Разр. Команда Номер Результат Место Отст. Очки
+      М21
+      п/п Фамилия, Имя Г.р Разр. Команда Номер Результат Место Отст. Очки
+      1 Жуков Антон 2005 мс Лидер 117 00:35:35 1 40
+      О - КЛАСС
+      1 Зайцев Иван 1998 Лидер 1 00:30:00 1 40
+      """;
 
   private static final RatingSheets EMPTY_SHEET = RatingSheets.of(RatingSeries.FOREST, List.of());
 
-  private final ProtocolParserService service = new ProtocolParserService();
+  private final ProtocolParserService service = new ProtocolParserService(path -> SYNTHETIC_TEXT);
 
   // Имя файла «20260502 Онежская весна классика.pdf»: дата 20260502 → 2 мая 2026, название — «Онежская весна классика».
   // Уровень, зачёт и тип старта передаются вызывающим кодом и в PDF не извлекаются.
   @Test
   void competitionIsBuiltFromFileNameAndPassedParameters() {
-    Competition competition = parseOnegoSpring().competition();
+    Competition competition = parseSynthetic().competition();
 
     assertEquals("Онежская весна классика", competition.name());
     assertEquals(LocalDate.of(2026, 5, 2), competition.date());
@@ -43,74 +70,74 @@ class ProtocolParserServiceTest {
     assertEquals(CompetitionLevel.ONEGO_SPRING, competition.level());
   }
 
-  // В протоколе 10 женских групп (Ж10RR…Ж55) и 10 мужских (М10RR…М55) — итого 20.
-  // Открытый класс «О - КЛАСС» в результат не попадает. Порядок групп — как в протоколе.
+  // Пять групп в порядке протокола; открытый класс «О - КЛАСС» исключён, поэтому Зайцев в результат не попадает.
   @Test
-  void twentyAgeGroupsAreParsedAndOpenClassIsExcluded() {
-    List<AgeGroup> groups = parseOnegoSpring().groupResults().stream()
+  void ageGroupsAreParsedInProtocolOrderAndOpenClassIsExcluded() {
+    List<AgeGroup> groups = parseSynthetic().groupResults().stream()
         .map(GroupResults::group)
         .toList();
 
-    assertEquals(20, groups.size());
-    assertEquals(AgeGroup.W10, groups.get(0));
-    assertEquals(AgeGroup.M55, groups.get(19));
+    assertEquals(List.of(AgeGroup.W10, AgeGroup.W16, AgeGroup.M12, AgeGroup.M20, AgeGroup.M21), groups);
   }
 
-  // Ж10RR: строки п/п 1–19 — 19 участников. Первый: Вангонен Полина, место 1, время 00:15:30 = 930 с.
+  // Ж10: строка 1 — Алексеева, место 1, время 00:15:30 = 15 мин 30 с = 930 с. Строка 13 «РЕРЕЗВ» не попадает в группу.
   @Test
   void firstParticipantOfFirstGroupIsParsedCompletely() {
-    GroupResults group = findGroup(parseOnegoSpring(), AgeGroup.W10);
+    GroupResults group = findGroup(parseSynthetic(), AgeGroup.W10);
 
-    assertEquals(19, group.participants().size());
+    assertEquals(3, group.participants().size());
     ParticipantResult winner = group.participants().get(0);
     assertNull(winner.participantId());
-    assertEquals("Вангонен", winner.lastName());
-    assertEquals("Полина", winner.firstName());
+    assertEquals("Алексеева", winner.lastName());
+    assertEquals("Вера", winner.firstName());
     assertEquals(ParticipantStatus.FINISHED, winner.status());
     assertEquals(1, winner.place());
     assertEquals(Duration.ofSeconds(930), winner.time());
   }
 
-  // М12RT: строки 17 и 18 — «Нефёдов Антон» и «Мельников Степан» со статусом «cнят» (латинская c), то есть DNF.
+  // М12RT: строка 2 — «Громов Пётр» со статусом «снят», то есть сход (DNF). Строка 1 — финишировавший Васильев.
   @Test
-  void withdrawnParticipantsOfRealProtocolAreDnf() {
-    GroupResults group = findGroup(parseOnegoSpring(), AgeGroup.M12);
+  void withdrawnParticipantIsDnf() {
+    GroupResults group = findGroup(parseSynthetic(), AgeGroup.M12);
 
     List<String> dnfNames = group.participants().stream()
         .filter(participant -> participant.status() == ParticipantStatus.DNF)
         .map(participant -> participant.lastName() + " " + participant.firstName())
         .toList();
 
-    assertEquals(List.of("Нефёдов Антон", "Мельников Степан"), dnfNames);
+    assertEquals(List.of("Громов Пётр"), dnfNames);
   }
 
-  // Группа М20 в PDF пуста: она сохраняется в результате с нулём участников.
+  // Группа М20 в протоколе пуста (есть только заголовки): она сохраняется в результате с нулём участников.
   @Test
-  void emptyGroupOfRealProtocolHasNoParticipants() {
-    GroupResults group = findGroup(parseOnegoSpring(), AgeGroup.M20);
+  void emptyGroupIsKeptWithNoParticipants() {
+    GroupResults group = findGroup(parseSynthetic(), AgeGroup.M20);
 
     assertTrue(group.participants().isEmpty());
   }
 
-  // Ж10RR, строка 1: «Вангонен Полина 2016 1ю Лидер 835» → год 2016, команда «Лидер» (разряд 1ю отбрасывается).
-  // Ж16, строка 1: «Куновская Милана 2010 кмс Istoc 414» → год 2010, команда «Istoc» (разряд кмс отбрасывается).
+  // Ж10, строка 1: «Алексеева Вера 2016 1ю Лидер 835» → год 2016, команда «Лидер» (разряд 1ю отбрасывается).
+  // Ж16, строка 1: «Куликова Милана 2010 кмс Istoc 414» → год 2010, команда «Istoc» (разряд кмс отбрасывается).
   @Test
-  void birthYearAndTeamOfRealProtocolAreParsed() {
-    ParticipantResult winner = findGroup(parseOnegoSpring(), AgeGroup.W10).participants().get(0);
-    ParticipantResult w16First = findGroup(parseOnegoSpring(), AgeGroup.W16).participants().get(0);
+  void birthYearAndTeamAreParsed() {
+    ParticipantResult winner = findGroup(parseSynthetic(), AgeGroup.W10).participants().get(0);
+    ParticipantResult w16First = findGroup(parseSynthetic(), AgeGroup.W16).participants().get(0);
 
     assertEquals(2016, winner.birthYear());
     assertEquals("Лидер", winner.team());
-    assertEquals("Куновская", w16First.lastName());
+    assertEquals("Куликова", w16First.lastName());
     assertEquals(2010, w16First.birthYear());
     assertEquals("Istoc", w16First.team());
   }
 
   // Файл, которого нет в ресурсах, даёт ошибку с путём относительно ресурсов, по которому его искали.
+  // Используется реальный источник текста: он ищет файл в classpath и не находит несуществующий путь.
   @Test
   void missingFileIsReportedWithRussianMessage() {
+    ProtocolParserService realService = new ProtocolParserService();
+
     ProtocolException exception = assertThrows(ProtocolException.class,
-        () -> service.parse(MISSING_PROTOCOL,
+        () -> realService.parse(MISSING_PROTOCOL,
             CompetitionLevel.ONEGO_SPRING, RatingSeries.FOREST, StartType.SEPARATE, EMPTY_SHEET));
 
     assertTrue(exception.getMessage().contains("не найден"), exception.getMessage());
@@ -127,8 +154,8 @@ class ProtocolParserServiceTest {
     assertTrue(exception.getMessage().contains("ГГГГММДД название.pdf"), exception.getMessage());
   }
 
-  private CompetitionProtocol parseOnegoSpring() {
-    return service.parse(ONEGO_SPRING_PROTOCOL,
+  private CompetitionProtocol parseSynthetic() {
+    return service.parse(PROTOCOL,
         CompetitionLevel.ONEGO_SPRING, RatingSeries.FOREST, StartType.SEPARATE, EMPTY_SHEET);
   }
 

@@ -6,6 +6,8 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Objects;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import ru.fsork.dto.Competition;
@@ -28,8 +30,19 @@ public class ProtocolParserService {
 
   private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd");
 
-  private final PdfTextExtractor textExtractor = new PdfTextExtractor();
+  private static final PdfTextExtractor TEXT_EXTRACTOR = new PdfTextExtractor();
+
+  private final Function<String, String> textSource;
   private final ProtocolTextParser textParser = new ProtocolTextParser();
+
+  public ProtocolParserService() {
+    this(ProtocolParserService::readPdfText);
+  }
+
+  // Источник текста передаётся извне, чтобы тесты разбирали синтетический протокол, а не файлы из ресурсов.
+  ProtocolParserService(Function<String, String> textSource) {
+    this.textSource = Objects.requireNonNull(textSource, "Источник текста протокола не указан");
+  }
 
   /**
    * Читает протокол из ресурсов и разбирает его.
@@ -47,7 +60,7 @@ public class ProtocolParserService {
   public CompetitionProtocol parse(String filePath, CompetitionLevel level, RatingSeries series, StartType startType,
       RatingSheets ratingSheets) {
     Competition competition = competitionOf(filePath, level, series, startType);
-    String text = readText(filePath);
+    String text = textSource.apply(filePath);
     List<GroupResults> groups = textParser.parse(filePath, text, ratingSheets);
     return new CompetitionProtocol(competition, groups);
   }
@@ -77,12 +90,12 @@ public class ProtocolParserService {
     }
   }
 
-  private String readText(String filePath) {
+  private static String readPdfText(String filePath) {
     try (InputStream pdf = ProtocolParserService.class.getClassLoader().getResourceAsStream(filePath)) {
       if (pdf == null) {
         throw new ProtocolException("Файл протокола «" + filePath + "» не найден в ресурсах");
       }
-      return textExtractor.extract(pdf);
+      return TEXT_EXTRACTOR.extract(pdf);
     } catch (IOException e) {
       throw new ProtocolException("Не удалось прочитать PDF-файл протокола «" + filePath + "»: "
           + e.getMessage());
