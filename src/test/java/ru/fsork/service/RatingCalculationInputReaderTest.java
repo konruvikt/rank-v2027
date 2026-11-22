@@ -13,10 +13,14 @@ import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
+import ru.fsork.dto.CalculationMode;
 import ru.fsork.dto.CompetitionLevel;
 import ru.fsork.dto.RatingCalculationParams;
 import ru.fsork.dto.RatingSeries;
+import ru.fsork.dto.SeasonStart;
+import ru.fsork.dto.StartSettings;
 import ru.fsork.dto.StartType;
+import ru.fsork.dto.YearSequenceParams;
 
 class RatingCalculationInputReaderTest {
 
@@ -120,10 +124,54 @@ class RatingCalculationInputReaderTest {
     assertFalse(text.contains("относительно папки проекта"), text);
   }
 
+  // Режимы: 1 — один старт, 2 — последовательный расчёт всех стартов года. Номер вне диапазона повторяется запрос.
+  @Test
+  void calculationModeIsChosenByNumber() {
+    assertEquals(CalculationMode.YEAR_SEQUENCE, reader("9", "2").readMode());
+    assertEquals(CalculationMode.SINGLE_START, reader("1").readMode());
+    assertTrue(output().contains("от 1 до 2"), output());
+  }
+
+  // Год вводится четырьмя цифрами: «26» не принимается, запрос повторяется. Зачёт — номером, Enter — первый ранг.
+  @Test
+  void yearSequenceAsksYearSeriesAndAllowsEmptyPreviousRating() {
+    YearSequenceParams params = reader("26", "2026", "1", "").readYearSequence();
+
+    assertEquals(new YearSequenceParams(2026, RatingSeries.FOREST, null), params);
+    assertTrue(output().contains("год из четырёх цифр"), output());
+  }
+
+  // Путь к предыдущему рангу в последовательном режиме задаётся так же, как для одного старта.
+  @Test
+  void yearSequenceKeepsPreviousRatingPath() {
+    String previous = Path.of("FOREST", "2025", "20250928_ранг.xlsx").toString();
+
+    YearSequenceParams params = reader("2026", "2", previous).readYearSequence();
+
+    assertEquals(new YearSequenceParams(2026, RatingSeries.PARK, Path.of(previous)), params);
+  }
+
+  // Для каждого старта спрашиваются уровень и тип старта. Протокол уже известен из папки старта и не спрашивается.
+  @Test
+  void startSettingsAreAskedWithoutProtocolPrompt() {
+    SeasonStart start = new SeasonStart("20260502_Онежская_весна_классика", PROTOCOL);
+
+    StartSettings settings = reader("3", "1").readStartSettings(start);
+
+    assertEquals(new StartSettings(CompetitionLevel.ONEGO_SPRING, StartType.SEPARATE), settings);
+    String text = output();
+    assertTrue(text.contains("20260502_Онежская_весна_классика"), text);
+    assertFalse(text.contains("Путь к протоколу"), text);
+  }
+
   private RatingCalculationParams read(String... lines) {
+    return reader(lines).read();
+  }
+
+  private RatingCalculationInputReader reader(String... lines) {
     BufferedReader in = new BufferedReader(new StringReader(String.join("\n", lines) + "\n"));
     PrintStream out = new PrintStream(output, true, StandardCharsets.UTF_8);
-    return new RatingCalculationInputReader(in, out).read();
+    return new RatingCalculationInputReader(in, out);
   }
 
   private String output() {

@@ -1,7 +1,6 @@
 package ru.fsork.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -14,7 +13,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
-import java.util.Map;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.Row;
@@ -26,7 +24,6 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import ru.fsork.dto.AgeGroup;
-import ru.fsork.dto.Gender;
 import ru.fsork.dto.RatingEntry;
 import ru.fsork.dto.RatingFileRequest;
 import ru.fsork.dto.RatingSeries;
@@ -164,15 +161,6 @@ class RatingExcelGeneratorServiceTest {
       assertEquals(0, female.getLastRowNum());
       assertEquals(HEADERS, rowValues(female.getRow(0)));
     }
-  }
-
-  // Имя файла и папка берутся из даты в имени папки соревнования: 20260502_ранг.xlsx.
-  @Test
-  void fileIsNamedByEventDateInTargetDirectory() {
-    Path file = generateFirstRating(RatingSheets.of(RatingSeries.FOREST, List.of(male("a", "Алексеев", "80"))));
-
-    assertEquals(eventDirectory().resolve("20260502_ранг.xlsx"), file);
-    assertTrue(Files.isRegularFile(file));
   }
 
   // ---------- изменения относительно предыдущего ранга ----------

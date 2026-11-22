@@ -8,19 +8,24 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
+import ru.fsork.dto.CalculationMode;
 import ru.fsork.dto.CompetitionLevel;
 import ru.fsork.dto.RatingCalculationParams;
 import ru.fsork.dto.RatingSeries;
+import ru.fsork.dto.SeasonStart;
+import ru.fsork.dto.StartSettings;
 import ru.fsork.dto.StartType;
+import ru.fsork.dto.YearSequenceParams;
 
 /**
  * Запрашивает у пользователя параметры расчёта ранга в консоли.
- * Уровень, зачёт и тип старта выбираются номером из списка, пути вводятся текстом.
+ * Режим, уровень, зачёт и тип старта выбираются номером из списка, пути и год вводятся текстом.
  */
 public class RatingCalculationInputReader {
 
   private static final String QUOTE = "\"";
   private static final int TOTAL_STEPS = 5;
+  private static final int YEAR_SEQUENCE_STEPS = 3;
 
   private final BufferedReader in;
   private final PrintStream out;
@@ -30,20 +35,43 @@ public class RatingCalculationInputReader {
     this.out = Objects.requireNonNull(out, "Поток вывода не указан");
   }
 
+  public CalculationMode readMode() {
+    return choose("Режим расчёта", List.of(CalculationMode.values()), CalculationMode::russianName);
+  }
+
   public RatingCalculationParams read() {
     out.println("Введите необходимые для расчёта данные");
-    CompetitionLevel level = choose(1, "Уровень соревнования", List.of(CompetitionLevel.values()),
-        CompetitionLevel::russianName);
-    RatingSeries series = choose(2, "Зачёт", List.of(RatingSeries.values()), RatingSeries::russianName);
-    StartType startType = choose(3, "Тип старта", List.of(StartType.values()),
+    CompetitionLevel level = choose("Шаг 1/" + TOTAL_STEPS + ". Уровень соревнования",
+        List.of(CompetitionLevel.values()), CompetitionLevel::russianName);
+    RatingSeries series = choose("Шаг 2/" + TOTAL_STEPS + ". Зачёт", List.of(RatingSeries.values()),
+        RatingSeries::russianName);
+    StartType startType = choose("Шаг 3/" + TOTAL_STEPS + ". Тип старта", List.of(StartType.values()),
         RatingCalculationInputReader::startTypeName);
     String protocolPath = protocolPath();
-    Path previousRatingFile = previousRatingFile();
+    Path previousRatingFile = previousRatingFile("Шаг 5/" + TOTAL_STEPS);
     return new RatingCalculationParams(level, series, startType, protocolPath, previousRatingFile);
   }
 
-  private <T> T choose(int step, String title, List<T> options, Function<T, String> label) {
-    out.println("Шаг " + step + "/" + TOTAL_STEPS + ". " + title + ":");
+  public YearSequenceParams readYearSequence() {
+    out.println("Введите данные для последовательного расчёта за год");
+    int year = year("Шаг 1/" + YEAR_SEQUENCE_STEPS);
+    RatingSeries series = choose("Шаг 2/" + YEAR_SEQUENCE_STEPS + ". Зачёт", List.of(RatingSeries.values()),
+        RatingSeries::russianName);
+    Path previousRatingFile = previousRatingFile("Шаг 3/" + YEAR_SEQUENCE_STEPS);
+    return new YearSequenceParams(year, series, previousRatingFile);
+  }
+
+  public StartSettings readStartSettings(SeasonStart start) {
+    out.println("Старт «" + start.folderName() + "»");
+    CompetitionLevel level = choose("Уровень соревнования", List.of(CompetitionLevel.values()),
+        CompetitionLevel::russianName);
+    StartType startType = choose("Тип старта", List.of(StartType.values()),
+        RatingCalculationInputReader::startTypeName);
+    return new StartSettings(level, startType);
+  }
+
+  private <T> T choose(String title, List<T> options, Function<T, String> label) {
+    out.println(title + ":");
     for (int index = 0; index < options.size(); index++) {
       out.println("  " + (index + 1) + ". " + label.apply(options.get(index)));
     }
@@ -68,8 +96,18 @@ public class RatingCalculationInputReader {
     }
   }
 
-  private Path previousRatingFile() {
-    String previousPath = unquote(ask("Шаг 5/" + TOTAL_STEPS + ". Путь к предыдущему рангу относительно папки "
+  private int year(String step) {
+    while (true) {
+      String text = ask(step + ". Год соревнований (например 2026)");
+      if (text.matches("\\d{4}")) {
+        return Integer.parseInt(text);
+      }
+      out.println("Нужно ввести год из четырёх цифр");
+    }
+  }
+
+  private Path previousRatingFile(String step) {
+    String previousPath = unquote(ask(step + ". Путь к предыдущему рангу относительно папки "
         + "src\\main\\resources или полный путь (Enter — первый ранг)"));
     return previousPath.isEmpty() ? null : Path.of(previousPath);
   }
