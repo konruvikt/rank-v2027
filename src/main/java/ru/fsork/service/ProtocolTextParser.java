@@ -7,7 +7,6 @@ import java.util.regex.Pattern;
 import ru.fsork.dto.AgeGroup;
 import ru.fsork.dto.GroupResults;
 import ru.fsork.dto.ParticipantResult;
-import ru.fsork.service.ParticipantLineParser.ParsedParticipant;
 
 /**
  * Разбор текста протокола на возрастные группы и строки участников.
@@ -83,10 +82,9 @@ class ProtocolTextParser {
         .toList();
   }
 
-  private ParticipantResult withMappedParticipantId(ParsedParticipant participant) {
-    ParticipantResult result = participant.result();
+  private ParticipantResult withMappedParticipantId(ParticipantResult result) {
     String participantId = participantIdMapper
-        .findParticipantId(result.lastName(), result.firstName(), participant.birthYear())
+        .findParticipantId(result.lastName(), result.firstName(), result.birthYear())
         .orElse(null);
     return result.withParticipantId(participantId);
   }
@@ -103,7 +101,7 @@ class ProtocolTextParser {
     }
   }
 
-  private ParsedParticipant participantOf(String line, String fileName, int lineNumber) {
+  private ParticipantResult participantOf(String line, String fileName, int lineNumber) {
     try {
       return participantLineParser.parse(line).orElseThrow(() -> new ProtocolException(fileName, lineNumber, line,
           "строка не похожа ни на участника, ни на заголовок группы или служебную строку"));
@@ -115,7 +113,7 @@ class ProtocolTextParser {
   /**
    * Группа протокола и её участники. У открытого класса {@code ageGroup} равен null.
    */
-  private record Section(AgeGroup ageGroup, List<ParsedParticipant> participants) {
+  private record Section(AgeGroup ageGroup, List<ParticipantResult> participants) {
 
     Section(AgeGroup ageGroup) {
       this(ageGroup, new ArrayList<>());

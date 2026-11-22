@@ -10,7 +10,6 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import ru.fsork.dto.ParticipantResult;
 import ru.fsork.dto.ParticipantStatus;
-import ru.fsork.service.ParticipantLineParser.ParsedParticipant;
 
 class ParticipantLineParserTest {
 
@@ -81,7 +80,8 @@ class ParticipantLineParserTest {
     assertNull(result.participantId());
   }
 
-  // В строке «21986» вместо года 2019 опечатка: это не год, поэтому имя, место и номер извлекаются верно.
+  // В строке «21986» вместо года 2019 опечатка: это не год, поэтому год рождения не распознан (null).
+  // Имя, место и номер извлекаются верно, а «Петрозаводск лично» не склеивается с опечаткой: команда — «Петрозаводск лично».
   // Время 00:39:54 = 39 × 60 + 54 = 2394 с.
   @Test
   void brokenBirthYearDoesNotBreakParsing() {
@@ -90,19 +90,63 @@ class ParticipantLineParserTest {
     assertEquals("Рекалов", result.lastName());
     assertEquals("Кириилл", result.firstName());
     assertNull(result.participantId());
+    assertNull(result.birthYear());
+    assertEquals("Петрозаводск лично", result.team());
     assertEquals(7, result.place());
     assertEquals(Duration.ofSeconds(2394), result.time());
   }
 
-  // Год рождения «2016» из строки «1 Вангонен Полина 2016 1ю Лидер 835 00:15:30 1 40» сохраняется отдельно,
-  // он нужен для сопоставления с рейтингом. Номер «835» из протокола в результат не попадает.
+  // Год рождения «2016» и команда «Лидер» из строки «1 Вангонен Полина 2016 1ю Лидер 835 00:15:30 1 40».
+  // Разряд «1ю» в команду не входит. Номер «835» из протокола в результат не попадает.
   @Test
-  void birthYearIsReturnedSeparatelyFromResult() {
-    ParsedParticipant parsed = parseParticipant("1 Вангонен Полина 2016 1ю Лидер 835 00:15:30 1 40");
+  void birthYearAndTeamAreParsedWithoutRankAndParticipantNumber() {
+    ParticipantResult result = parse("1 Вангонен Полина 2016 1ю Лидер 835 00:15:30 1 40");
 
-    assertEquals(2016, parsed.birthYear());
-    assertEquals("Вангонен", parsed.result().lastName());
-    assertNull(parsed.result().participantId());
+    assertEquals(2016, result.birthYear());
+    assertEquals("Лидер", result.team());
+    assertEquals("Вангонен", result.lastName());
+    assertNull(result.participantId());
+  }
+
+  // Команда «Балтийский берег - Витязь» содержит пробелы и дефис и разбирается целиком до номера участника 728.
+  // Разряд «1ю» пропускается. Отставание «+17:38» и очки 32 в команду не входят.
+  @Test
+  void teamWithSpacesAndDashIsParsedWhole() {
+    ParticipantResult result = parse("5 Жукова Виктория 2015 1ю Балтийский берег - Витязь 728 00:35:27 5 +17:38 32");
+
+    assertEquals("Балтийский берег - Витязь", result.team());
+    assertEquals(ParticipantStatus.FINISHED, result.status());
+  }
+
+  // Строка без разряда: «Петрозаводск, лично» — команда с запятой. Участник не стартовал, поэтому места и времени нет.
+  @Test
+  void teamWithoutRankIsParsed() {
+    ParticipantResult result = parse("13 Михновская Ульяна 2018 Петрозаводск, лично 834 н/с");
+
+    assertEquals(2018, result.birthYear());
+    assertEquals("Петрозаводск, лично", result.team());
+    assertEquals(ParticipantStatus.DID_NOT_START, result.status());
+  }
+
+  // Разряд «кмс» (кандидат в мастера) пропускается. Цифра 2 в названии «СШОР-2» принадлежит команде, а не разряду.
+  // Время 01:02:37 = 3600 + 2 × 60 + 37 = 3757 с.
+  @Test
+  void rankKmsIsSkippedAndDigitsInTeamNameAreKept() {
+    ParticipantResult result = parse("1 Максименко Олеся 2007 кмс СШОР-2 СЕВЕРНЫЙ ВЕТЕР 212 01:02:37 1 40");
+
+    assertEquals(2007, result.birthYear());
+    assertEquals("СШОР-2 СЕВЕРНЫЙ ВЕТЕР", result.team());
+    assertEquals(Duration.ofSeconds(3757), result.time());
+  }
+
+  // В строке «1 Иванов Иван 2010 835 00:15:30 1 40» команды нет: между годом и номером 835 ничего не стоит.
+  // Команда остаётся пустой строкой, год 2010 распознаётся.
+  @Test
+  void missingTeamGivesEmptyTeam() {
+    ParticipantResult result = parse("1 Иванов Иван 2010 835 00:15:30 1 40");
+
+    assertEquals(2010, result.birthYear());
+    assertEquals("", result.team());
   }
 
   // Финишировавший участник без места не может попасть в рейтинг. Доменный объект выбрасывает понятную ошибку.
@@ -130,11 +174,7 @@ class ParticipantLineParserTest {
   }
 
   private ParticipantResult parse(String line) {
-    return parseParticipant(line).result();
-  }
-
-  private ParsedParticipant parseParticipant(String line) {
-    Optional<ParsedParticipant> result = parser.parse(line);
+    Optional<ParticipantResult> result = parser.parse(line);
     assertTrue(result.isPresent(), "Строка должна распознаваться как участник: " + line);
     return result.get();
   }

@@ -74,6 +74,6 @@ class SkipOrDnfPenaltyCalculatorTest {
   }
 
   private static RatingEntry rating(String id, String currentRank) {
-    return new RatingEntry(id, "Имя", "Фамилия", AgeGroup.M18, new BigDecimal(currentRank));
+    return new RatingEntry(id, "Имя", "Фамилия", 2000, "Лидер", AgeGroup.M18, new BigDecimal(currentRank));
   }
 }

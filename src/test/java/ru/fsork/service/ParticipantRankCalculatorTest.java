@@ -34,6 +34,21 @@ class ParticipantRankCalculatorTest {
     assertRank(new BigDecimal("50.00"), result.get(0));
   }
 
+  // В записи Ri переносятся год рождения и команда финишировавшего из протокола: 2010 и «Лидер».
+  // Ri здесь тот же, что выше: один финишёр, Rсор для 12 лет = 50.
+  @Test
+  void ratingEntryKeepsBirthYearAndTeamOfFinisher() {
+    ParticipantResult finisher = new ParticipantResult("p1", "Имя", "Фамилия", 2010, "Лидер",
+        ParticipantStatus.FINISHED, 1, Duration.ofSeconds(600));
+    GroupResults group = group(AgeGroup.M12, List.of(finisher));
+
+    RatingEntry entry = calculator.calculate(group, sheet(), SEPARATE_START_K).get(0);
+
+    assertEquals(Integer.valueOf(2010), entry.birthYear());
+    assertEquals("Лидер", entry.team());
+    assertRank(new BigDecimal("50.00"), entry);
+  }
+
   // Два финишировавших, Rсор из таблицы для 18 лет = 80, t_сравнит = лучший = 600 с (X = 1), N = 2.
   // Лучший: 600/600 × 80 × 1 = 80,00. Второй (S = 2, k = 0,15): 600/660 × 80 × (1 − 0,15 × 1/1) = 61,82.
   @Test
@@ -76,8 +91,8 @@ class ParticipantRankCalculatorTest {
     List<ParticipantResult> participants = List.of(
         finished("p1", 1, 600),
         finished("p2", 2, 660),
-        new ParticipantResult("dnf", "Имя", "Фамилия", ParticipantStatus.DNF, null, null),
-        new ParticipantResult("dns", "Имя", "Фамилия", ParticipantStatus.DID_NOT_START, null, null));
+        new ParticipantResult("dnf", "Имя", "Фамилия", 2000, "Лидер", ParticipantStatus.DNF, null, null),
+        new ParticipantResult("dns", "Имя", "Фамилия", 2000, "Лидер", ParticipantStatus.DID_NOT_START, null, null));
     GroupResults group = group(AgeGroup.M18, participants);
 
     List<RatingEntry> result = calculator.calculate(group, sheet(), SEPARATE_START_K);
@@ -91,7 +106,7 @@ class ParticipantRankCalculatorTest {
   void comparativeRankIsTakenFromCompetitionRankCalculator() {
     GroupResults group = group(AgeGroup.M18, List.of(finished("p1", 1, 600)));
     RatingSheet sheet = new RatingSheet(RatingSeries.FOREST, List.of(
-        new RatingEntry("p1", "Имя", "Фамилия", AgeGroup.M18, new BigDecimal("42"))));
+        new RatingEntry("p1", "Имя", "Фамилия", 2000, "Лидер", AgeGroup.M18, new BigDecimal("42"))));
 
     List<RatingEntry> result = calculator.calculate(group, sheet, SEPARATE_START_K);
 
@@ -101,7 +116,7 @@ class ParticipantRankCalculatorTest {
   @Test
   void groupWithoutFinishersGetsNoRanks() {
     GroupResults group = group(AgeGroup.M18, List.of(
-        new ParticipantResult("dns", "Имя", "Фамилия", ParticipantStatus.DID_NOT_START, null, null)));
+        new ParticipantResult("dns", "Имя", "Фамилия", 2000, "Лидер", ParticipantStatus.DID_NOT_START, null, null)));
 
     List<RatingEntry> result = calculator.calculate(group, sheet(), SEPARATE_START_K);
 
@@ -148,7 +163,7 @@ class ParticipantRankCalculatorTest {
   }
 
   private static ParticipantResult finished(String id, int place, int seconds) {
-    return new ParticipantResult(id, "Имя", "Фамилия", ParticipantStatus.FINISHED, place,
+    return new ParticipantResult(id, "Имя", "Фамилия", 2000, "Лидер", ParticipantStatus.FINISHED, place,
         Duration.ofSeconds(seconds));
   }
 }

@@ -55,7 +55,7 @@ public class CurrentRankUpdateService {
     }
     comparativeEntries.values().stream()
         .filter(entry -> !ratedIds.contains(entry.participantId()))
-        .map(entry -> weightedEntry(NEW_PARTICIPANT_RANK, entry))
+        .map(this::newParticipantEntry)
         .forEach(updated::add);
     return new RatingSheet(ratingSheet.series(), ratingNormalizer.normalize(updated));
   }
@@ -83,7 +83,8 @@ public class CurrentRankUpdateService {
     if (comparative == null) {
       return entry.withCurrentRank(skipOrDnfPenaltyCalculator.calculate(entry.participantId(), ratingSheet));
     }
-    return weightedEntry(entry.currentRank(), comparative);
+    return entry.withProtocolData(comparative.birthYear(), comparative.team())
+        .withCurrentRank(weightedRank(entry.currentRank(), comparative.currentRank()));
   }
 
   private BigDecimal weightedRank(BigDecimal previousRank, BigDecimal comparativeRank) {
@@ -92,7 +93,7 @@ public class CurrentRankUpdateService {
         .setScale(RANK_SCALE, RoundingMode.HALF_UP);
   }
 
-  private RatingEntry weightedEntry(BigDecimal previousRank, RatingEntry comparative) {
-    return comparative.withCurrentRank(weightedRank(previousRank, comparative.currentRank()));
+  private RatingEntry newParticipantEntry(RatingEntry comparative) {
+    return comparative.withCurrentRank(weightedRank(NEW_PARTICIPANT_RANK, comparative.currentRank()));
   }
 }

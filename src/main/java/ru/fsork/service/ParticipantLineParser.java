@@ -22,8 +22,9 @@ class ParticipantLineParser {
       "\\d+\\s+"                                    // порядковый номер строки (п/п), в результат не попадает
       + "(?<lastName>\\S+)"                         // фамилия — одно слово без пробелов
       + "(?:\\s+(?<firstName>[^\\d\\s]\\S*))?"      // имя: начинается не с цифры; у резервов («РЕРЕЗВ 733 н/с») его нет
-      + "(?:\\s+(?<birthYear>\\d{4}))?"            // год рождения из четырёх цифр; может отсутствовать
-      + "(?:\\s+.*?)?"                              // разряд и команда (могут содержать пробелы), пропускаем лениво
+      + "(?:\\s+(?<birthYear>\\d+))?"               // год рождения; может отсутствовать, а может быть испорчен (например, «21986»)
+      + "(?:\\s+(?<rank>\\d[а-яёА-ЯЁ]|кмс|мс)(?=\\s))?" // разряд: 1ю, 2р, кмс и т.п.; за ним обязательно пробел
+      + "(?:\\s+(?<team>.*?))?"                     // команда (может содержать пробелы, дефисы, цифры), может отсутствовать
       + "\\s+\\d+"                                  // номер участника из протокола не используется: id присваивается при сопоставлении с рейтингом
       + "\\s+(?:"
       + "(?<time>(?<hours>\\d{2}):(?<minutes>[0-5]\\d):(?<seconds>[0-5]\\d))"  // финиш: чч:мм:сс
@@ -36,38 +37,37 @@ class ParticipantLineParser {
       + "\\s*");
 
   /**
-   * Результат участника из строки протокола и год рождения (null, если в строке его нет).
-   * Год нужен для сопоставления с рейтингом; в самом результате участника он не хранится.
-   */
-  record ParsedParticipant(ParticipantResult result, Integer birthYear) {
-  }
-
-  /**
    * Разбирает строку участника.
    *
-   * @return результат участника с незаполненным id и год рождения; пустой Optional, если строка не похожа
-   *     на строку участника
+   * @return результат участника с незаполненным id; пустой Optional, если строка не похожа на строку участника
    * @throws IllegalArgumentException если данные участника противоречивы (например, финиш без места)
    */
-  Optional<ParsedParticipant> parse(String line) {
+  Optional<ParticipantResult> parse(String line) {
     Matcher matcher = PARTICIPANT_LINE.matcher(line.strip());
     if (!matcher.matches()) {
       return Optional.empty();
     }
     ParticipantStatus status = statusOf(matcher);
-    ParticipantResult result = new ParticipantResult(
+    return Optional.of(new ParticipantResult(
         null,
         firstNameOf(matcher),
         matcher.group("lastName"),
+        birthYearOf(matcher),
+        teamOf(matcher),
         status,
         placeOf(matcher),
-        status == ParticipantStatus.FINISHED ? timeOf(matcher) : null);
-    return Optional.of(new ParsedParticipant(result, birthYearOf(matcher)));
+        status == ParticipantStatus.FINISHED ? timeOf(matcher) : null));
   }
 
+  // Год рождения — ровно четыре цифры; другой числовой токен считается испорченным и не сохраняется.
   private static Integer birthYearOf(Matcher matcher) {
     String birthYear = matcher.group("birthYear");
-    return birthYear == null ? null : Integer.valueOf(birthYear);
+    return birthYear != null && birthYear.length() == 4 ? Integer.valueOf(birthYear) : null;
+  }
+
+  private static String teamOf(Matcher matcher) {
+    String team = matcher.group("team");
+    return team == null ? "" : team;
   }
 
   private static ParticipantStatus statusOf(Matcher matcher) {

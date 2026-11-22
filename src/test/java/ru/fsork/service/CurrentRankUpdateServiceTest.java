@@ -101,6 +101,34 @@ class CurrentRankUpdateServiceTest {
     assertEquals(new BigDecimal("100.00"), rankOf(result, "w1"));
   }
 
+  // Участник p1 есть в листе (год 2010, команда «Лидер», ТР 100); в протоколе он выступил за «Istoc», год не распознан.
+  // Команда обновляется по протоколу, год рождения сохраняется из листа. Ri и ТР здесь не проверяем (см. тесты выше).
+  @Test
+  void teamIsTakenFromProtocolAndBirthYearIsKeptWhenProtocolHasNoYear() {
+    RatingSheet sheet = sheet(RatingSeries.FOREST, new RatingEntry("p1", "Имя", "Фамилия", 2010, "Лидер",
+        AgeGroup.M18, new BigDecimal("100")));
+    CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
+        group(AgeGroup.M18, finished("p1", 1, 100, null, "Istoc")));
+
+    RatingEntry updated = entryOf(service.update(protocol, sheet), "p1");
+
+    assertEquals(Integer.valueOf(2010), updated.birthYear());
+    assertEquals("Istoc", updated.team());
+  }
+
+  // Новый участник (его не было в листе) получает год рождения и команду из протокола.
+  @Test
+  void newParticipantGetsBirthYearAndTeamFromProtocol() {
+    RatingSheet sheet = sheet(RatingSeries.FOREST);
+    CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
+        group(AgeGroup.M18, finished("newcomer", 1, 100, 2009, "Лидер")));
+
+    RatingEntry created = entryOf(service.update(protocol, sheet), "newcomer");
+
+    assertEquals(Integer.valueOf(2009), created.birthYear());
+    assertEquals("Лидер", created.team());
+  }
+
   // Протокол другого зачёта не может обновить лист рейтинга: сообщаем понятной ошибкой.
   @Test
   void protocolOfAnotherSeriesIsRejectedWithRussianMessage() {
@@ -129,10 +157,13 @@ class CurrentRankUpdateServiceTest {
   }
 
   private static BigDecimal rankOf(RatingSheet sheet, String participantId) {
+    return entryOf(sheet, participantId).currentRank();
+  }
+
+  private static RatingEntry entryOf(RatingSheet sheet, String participantId) {
     return sheet.entries().stream()
         .filter(entry -> entry.participantId().equals(participantId))
         .findFirst()
-        .map(RatingEntry::currentRank)
         .orElseThrow();
   }
 
@@ -141,7 +172,7 @@ class CurrentRankUpdateServiceTest {
   }
 
   private static RatingEntry rating(String id, AgeGroup group, String currentRank) {
-    return new RatingEntry(id, "Имя", "Фамилия", group, new BigDecimal(currentRank));
+    return new RatingEntry(id, "Имя", "Фамилия", 2000, "Лидер", group, new BigDecimal(currentRank));
   }
 
   private static CompetitionProtocol protocol(StartType startType, RatingSeries series, GroupResults... groups) {
@@ -156,11 +187,15 @@ class CurrentRankUpdateServiceTest {
   }
 
   private static ParticipantResult finished(String id, int place, long seconds) {
-    return new ParticipantResult(id, "Имя", "Фамилия", ParticipantStatus.FINISHED, place,
+    return finished(id, place, seconds, 2000, "Лидер");
+  }
+
+  private static ParticipantResult finished(String id, int place, long seconds, Integer birthYear, String team) {
+    return new ParticipantResult(id, "Имя", "Фамилия", birthYear, team, ParticipantStatus.FINISHED, place,
         Duration.ofSeconds(seconds));
   }
 
   private static ParticipantResult dnf(String id) {
-    return new ParticipantResult(id, "Имя", "Фамилия", ParticipantStatus.DNF, null, null);
+    return new ParticipantResult(id, "Имя", "Фамилия", 2000, "Лидер", ParticipantStatus.DNF, null, null);
   }
 }

@@ -7,11 +7,14 @@ import java.util.Objects;
  * Результат участника на соревновании.
  * Время хранится с точностью до секунды. Для участника со статусом FINISHED обязательны место и время.
  * Идентификатор участника может быть null: он присваивается после сопоставления с рейтингом.
+ * Год рождения может быть null, если в протоколе он не распознан; команда — пустая строка, если её нет в протоколе.
  */
 public record ParticipantResult(
     String participantId,
     String firstName,
     String lastName,
+    Integer birthYear,
+    String team,
     ParticipantStatus status,
     Integer place,
     Duration time) {
@@ -19,6 +22,7 @@ public record ParticipantResult(
   public ParticipantResult {
     Objects.requireNonNull(firstName, "Имя участника не указано");
     Objects.requireNonNull(lastName, "Фамилия участника не указана");
+    Objects.requireNonNull(team, "Команда участника не указана");
     Objects.requireNonNull(status, "Статус участника не указан");
     String fullName = lastName + " " + firstName;
     if (status == ParticipantStatus.FINISHED) {
@@ -42,6 +46,6 @@ public record ParticipantResult(
   }
 
   public ParticipantResult withParticipantId(String participantId) {
-    return new ParticipantResult(participantId, firstName, lastName, status, place, time);
+    return new ParticipantResult(participantId, firstName, lastName, birthYear, team, status, place, time);
   }
 }

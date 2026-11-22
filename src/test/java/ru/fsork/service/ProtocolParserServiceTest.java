@@ -87,6 +87,20 @@ class ProtocolParserServiceTest {
     assertTrue(group.participants().isEmpty());
   }
 
+  // Ж10RR, строка 1: «Вангонен Полина 2016 1ю Лидер 835» → год 2016, команда «Лидер» (разряд 1ю отбрасывается).
+  // Ж16, строка 1: «Куновская Милана 2010 кмс Istoc 414» → год 2010, команда «Istoc» (разряд кмс отбрасывается).
+  @Test
+  void birthYearAndTeamOfRealProtocolAreParsed() {
+    ParticipantResult winner = findGroup(parseOnegoSpring(), AgeGroup.W10).participants().get(0);
+    ParticipantResult w16First = findGroup(parseOnegoSpring(), AgeGroup.W16).participants().get(0);
+
+    assertEquals(2016, winner.birthYear());
+    assertEquals("Лидер", winner.team());
+    assertEquals("Куновская", w16First.lastName());
+    assertEquals(2010, w16First.birthYear());
+    assertEquals("Istoc", w16First.team());
+  }
+
   // Файл, которого нет в ресурсах, даёт ошибку с именем файла и путём, где его искали.
   @Test
   void missingFileIsReportedWithRussianMessage() {

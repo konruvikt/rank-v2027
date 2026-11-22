@@ -54,6 +54,8 @@ public class ParticipantRankCalculator {
             participant.participantId(),
             participant.firstName(),
             participant.lastName(),
+            participant.birthYear(),
+            participant.team(),
             group,
             rankOf(participant, comparativeTime, comparativeRank, k, competitorsDivisor)))
         .toList();

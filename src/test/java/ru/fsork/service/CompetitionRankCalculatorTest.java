@@ -76,7 +76,7 @@ class CompetitionRankCalculatorTest {
   @Test
   void disqualifiedParticipantCountsAndCanBeInTop() {
     List<ParticipantResult> participants = new ArrayList<>(finishedList(6));
-    participants.set(0, new ParticipantResult("p1", "Имя", "Фамилия", ParticipantStatus.DNF, null, null));
+    participants.set(0, new ParticipantResult("p1", "Имя", "Фамилия", 2000, "Лидер", ParticipantStatus.DNF, null, null));
     GroupResults group = group(AgeGroup.M18, participants);
     RatingSheet sheet = sheet(ranks(100, 50, 40, 30, 20, 10));
 
@@ -89,7 +89,7 @@ class CompetitionRankCalculatorTest {
   @Test
   void didNotStartParticipantIsExcludedFromCountAndRanking() {
     List<ParticipantResult> participants = new ArrayList<>(finishedList(6));
-    participants.add(new ParticipantResult("dns", "Имя", "Фамилия", ParticipantStatus.DID_NOT_START, null, null));
+    participants.add(new ParticipantResult("dns", "Имя", "Фамилия", 2000, "Лидер", ParticipantStatus.DID_NOT_START, null, null));
     GroupResults group = group(AgeGroup.M18, participants);
     List<RatingEntry> entries = new ArrayList<>(ranks(60, 50, 40, 30, 20, 10));
     entries.add(rating("dns", "1000"));
@@ -135,7 +135,7 @@ class CompetitionRankCalculatorTest {
   @Test
   void fallsBackToAgeGroupTableWhenGroupHasNoStartedParticipants() {
     GroupResults group = group(AgeGroup.M21, List.of(
-        new ParticipantResult("dns", "Имя", "Фамилия", ParticipantStatus.DID_NOT_START, null, null)));
+        new ParticipantResult("dns", "Имя", "Фамилия", 2000, "Лидер", ParticipantStatus.DID_NOT_START, null, null)));
     RatingSheet sheet = sheet(rating("dns", "70"));
 
     GroupComparativeRank result = calculator.calculate(group, sheet);
@@ -204,11 +204,11 @@ class CompetitionRankCalculatorTest {
   }
 
   private static ParticipantResult finished(String id, int place) {
-    return new ParticipantResult(id, "Имя", "Фамилия", ParticipantStatus.FINISHED, place,
+    return new ParticipantResult(id, "Имя", "Фамилия", 2000, "Лидер", ParticipantStatus.FINISHED, place,
         Duration.ofSeconds(600 + place));
   }
 
   private static RatingEntry rating(String id, String currentRank) {
-    return new RatingEntry(id, "Имя", "Фамилия", AgeGroup.M18, new BigDecimal(currentRank));
+    return new RatingEntry(id, "Имя", "Фамилия", 2000, "Лидер", AgeGroup.M18, new BigDecimal(currentRank));
   }
 }
