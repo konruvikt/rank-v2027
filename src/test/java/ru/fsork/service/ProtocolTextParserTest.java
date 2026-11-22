@@ -153,6 +153,24 @@ class ProtocolTextParserTest {
     assertEquals(1, groups.get(0).participants().size());
   }
 
+  // Открытый класс в протоколе может называться латиницей «OPEN». Его строки пропускаются так же, как у «О - КЛАСС».
+  // Строка «1 Петров Иван 2005 Лидер 101 00:20:00 1» под OPEN не попадает в результат, Ж14 остаётся с одним участником.
+  @Test
+  void latinOpenGroupAndItsRowsAreSkipped() {
+    String text = """
+        Ж14
+        1 Коробейникова Алёна 2012 1р Istoc 510 00:34:15 1 40
+        OPEN
+        1 Петров Иван 2005 Лидер 101 00:20:00 1
+        """;
+
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, EMPTY_SHEET);
+
+    assertEquals(1, groups.size());
+    assertEquals(AgeGroup.W14, groups.get(0).group());
+    assertEquals(1, groups.get(0).participants().size());
+  }
+
   // «Ж финал» и «М финал» учитываются как Ж21 и М21 (README, 3.2).
   @Test
   void finalGroupsAreMappedToTwentyOneAge() {

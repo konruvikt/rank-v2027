@@ -25,8 +25,10 @@ import ru.fsork.dto.StartType;
  */
 public class ProtocolParserService {
 
-  // «20260502 Онежская весна классика.pdf»: дата ГГГГММДД из 8 цифр, затем название до расширения .pdf.
-  private static final Pattern FILE_NAME = Pattern.compile("(?<date>\\d{8}) (?<name>.+)\\.pdf");
+  // «20260502 Онежская весна классика.pdf»: дата ГГГГММДД из 8 цифр в начале, остальное — название до расширения .pdf.
+  // Разделитель между датой и названием (пробел, «_» и т.п.) не важен и в название не попадает.
+  private static final Pattern FILE_NAME = Pattern.compile("(?<date>\\d{8})(?<rest>.*)\\.pdf");
+  private static final Pattern LEADING_SEPARATORS = Pattern.compile("^[\\s_\\-]+");
 
   private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd");
 
@@ -71,10 +73,11 @@ public class ProtocolParserService {
     Matcher matcher = FILE_NAME.matcher(fileName);
     if (!matcher.matches()) {
       throw new ProtocolException("Имя файла протокола «" + fileName
-          + "» должно иметь вид «ГГГГММДД название.pdf», например «20260502 Онежская весна классика.pdf»");
+          + "» должно начинаться с даты ГГГГММДД и заканчиваться на .pdf, например «20260502 Онежская весна классика.pdf»");
     }
     LocalDate date = dateOf(matcher.group("date"), fileName);
-    return new Competition(matcher.group("name"), date, startType, series, level);
+    String name = LEADING_SEPARATORS.matcher(matcher.group("rest")).replaceFirst("");
+    return new Competition(name, date, startType, series, level);
   }
 
   private static String fileNameOf(String filePath) {

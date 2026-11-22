@@ -20,8 +20,8 @@ class ProtocolTextParser {
   private static final Pattern GROUP_HEADER = Pattern.compile(
       "(?<gender>[ЖМ])\\s*(?:(?<age>\\d{2})[A-Za-z]*|(?<final>финал))");
 
-  // Открытый класс «О - КЛАСС» в ранге не участвует (README, 3.2), его таблица имеет другие столбцы.
-  private static final Pattern OPEN_CLASS_HEADER = Pattern.compile("О\\s*-\\s*КЛАСС");
+  // Открытый класс «О - КЛАСС» (или «OPEN») в ранге не участвует (README, 3.2), его таблица имеет другие столбцы.
+  private static final Pattern OPEN_CLASS_HEADER = Pattern.compile("(?:О\\s*-\\s*КЛАСС|OPEN)");
 
   // Служебные строки, которые повторяются на страницах PDF и не содержат данных участников:
   //  - заголовок колонок «п/п Фамилия, Имя Г.р Разр. …»;

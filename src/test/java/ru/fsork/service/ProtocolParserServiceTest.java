@@ -144,6 +144,18 @@ class ProtocolParserServiceTest {
     assertTrue(exception.getMessage().contains(MISSING_PROTOCOL), exception.getMessage());
   }
 
+  // Важна только дата в начале имени (8 цифр ГГГГММДД). Разделитель и остальная часть имени любые:
+  // «20260517_ResultList.pdf» → дата 17 мая 2026, название «ResultList» (символ «_» после даты отбрасывается).
+  @Test
+  void fileNameWithUnderscoreAfterDateIsAccepted() {
+    CompetitionProtocol protocol = new ProtocolParserService(path -> SYNTHETIC_TEXT).parse(
+        "FOREST/2026/20260517_ResultList/20260517_ResultList.pdf",
+        CompetitionLevel.ONEGO_SPRING, RatingSeries.FOREST, StartType.SEPARATE, EMPTY_SHEET);
+
+    assertEquals(LocalDate.of(2026, 5, 17), protocol.competition().date());
+    assertEquals("ResultList", protocol.competition().name());
+  }
+
   // Имя без даты в начале не позволяет определить дату соревнования. Ошибка должна объяснить правильный формат.
   @Test
   void fileNameWithoutDatePrefixIsRejectedWithFormatHint() {
@@ -151,7 +163,7 @@ class ProtocolParserServiceTest {
         () -> service.parse("Онежская весна.pdf",
             CompetitionLevel.ONEGO_SPRING, RatingSeries.FOREST, StartType.SEPARATE, EMPTY_SHEET));
 
-    assertTrue(exception.getMessage().contains("ГГГГММДД название.pdf"), exception.getMessage());
+    assertTrue(exception.getMessage().contains("начинаться с даты ГГГГММДД"), exception.getMessage());
   }
 
   private CompetitionProtocol parseSynthetic() {
