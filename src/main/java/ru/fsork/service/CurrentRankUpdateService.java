@@ -27,6 +27,7 @@ public class CurrentRankUpdateService {
   private final ParticipantRankCalculator participantRankCalculator = new ParticipantRankCalculator();
   private final SkipOrDnfPenaltyCalculator skipOrDnfPenaltyCalculator = new SkipOrDnfPenaltyCalculator();
   private final RatingNormalizer ratingNormalizer = new RatingNormalizer();
+  private final AgeGroupValidator ageGroupValidator = new AgeGroupValidator();
 
   /**
    * Рассчитывает новый лист рейтинга по результатам старта.
@@ -49,9 +50,10 @@ public class CurrentRankUpdateService {
     Set<String> ratedIds = ratingSheet.entries().stream()
         .map(RatingEntry::participantId)
         .collect(Collectors.toSet());
+    int competitionYear = protocol.competition().date().getYear();
     List<RatingEntry> updated = new ArrayList<>();
     for (RatingEntry entry : ratingSheet.entries()) {
-      updated.add(updatedEntry(entry, comparativeEntries, ratingSheet));
+      updated.add(updatedEntry(entry, comparativeEntries, ratingSheet, competitionYear));
     }
     comparativeEntries.values().stream()
         .filter(entry -> !ratedIds.contains(entry.participantId()))
@@ -78,12 +80,16 @@ public class CurrentRankUpdateService {
   }
 
   private RatingEntry updatedEntry(
-      RatingEntry entry, Map<String, RatingEntry> comparativeEntries, RatingSheet ratingSheet) {
+      RatingEntry entry, Map<String, RatingEntry> comparativeEntries, RatingSheet ratingSheet, int competitionYear) {
     RatingEntry comparative = comparativeEntries.get(entry.participantId());
     if (comparative == null) {
       return entry.withCurrentRank(skipOrDnfPenaltyCalculator.calculate(entry.participantId(), ratingSheet));
     }
-    return entry.withProtocolData(comparative.birthYear(), comparative.team())
+    if (comparative.group() != entry.group()) {
+      ageGroupValidator.validate(entry.lastName() + " " + entry.firstName(), comparative.group(),
+          entry.birthYear(), competitionYear);
+    }
+    return entry.withProtocolData(comparative)
         .withCurrentRank(weightedRank(entry.currentRank(), comparative.currentRank()));
   }
 

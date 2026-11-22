@@ -34,17 +34,19 @@ public record RatingEntry(
   }
 
   /**
-   * Возвращает запись с данными участника из протокола: год рождения и команду.
-   * Значение из протокола заменяет текущее, только если протокол его содержит (год не null, команда не пустая).
+   * Возвращает запись с данными из протокола: возрастную группу и команду.
+   * Команда заменяется, только если протокол её содержит (не пустая).
+   * Группа всегда берётся из протокола: в каждом старте участник может выступать в своей группе.
+   * Год рождения не меняется: он остаётся из листа рейтинга.
    */
-  public RatingEntry withProtocolData(Integer protocolBirthYear, String protocolTeam) {
+  public RatingEntry withProtocolData(RatingEntry protocolEntry) {
     return new RatingEntry(
         participantId,
         firstName,
         lastName,
-        protocolBirthYear != null ? protocolBirthYear : birthYear,
-        protocolTeam.isBlank() ? team : protocolTeam,
-        group,
+        birthYear,
+        protocolEntry.team().isBlank() ? team : protocolEntry.team(),
+        protocolEntry.group(),
         currentRank);
   }
 }

@@ -2,6 +2,7 @@ package ru.fsork.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -69,6 +70,55 @@ class CurrentRankUpdateServiceTest {
     assertEquals(new BigDecimal("100.00"), rankOf(result, "newcomer"));
   }
 
+  // Участник p1 в листе: М16, год рождения 2010 (допустим в М16: 2026 − 16 = 2010), ТР 100.
+  // В этом старте выступил в М18. Год рождения не меняется и проверяется по листу: 2010 ≥ 2008, в М18 допустим.
+  // Группа в листе обновляется на М18. Единственный финишёр → Ri = 1 × 80 × 1 = 80 (ранг возрастной группы M18),
+  // ТР_нов = 0,8 × 100 + 0,2 × 80 = 96; он же лидер листа → нормализация даёт 100,00.
+  @Test
+  void changedGroupIsValidatedBySheetBirthYearAndNewGroupIsTakenIntoSheet() {
+    RatingSheet sheet = sheet(RatingSeries.FOREST, new RatingEntry("p1", "Имя", "Фамилия", 2010, "Лидер",
+        AgeGroup.M16, new BigDecimal("100")));
+    CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
+        group(AgeGroup.M18, finished("p1", 1, 100, 2010, "Лидер")));
+
+    RatingEntry updated = entryOf(service.update(protocol, sheet), "p1");
+
+    assertEquals(AgeGroup.M18, updated.group());
+    assertEquals(Integer.valueOf(2010), updated.birthYear());
+    assertEquals(new BigDecimal("100.00"), updated.currentRank());
+  }
+
+  // Участник p2 в листе: М20, год рождения 2006 (допустим в М20: 2026 − 20 = 2006). В этом старте выступил в М18.
+  // Для М18 нужен год не раньше 2026 − 18 = 2008; год 2006 (уже 20 лет) не подходит. Расчёт не выполняется,
+  // сообщаем понятной ошибкой с группой и годом рождения из листа.
+  @Test
+  void changedGroupWithSheetBirthYearOutsideNewGroupIsRejected() {
+    RatingSheet sheet = sheet(RatingSeries.FOREST, new RatingEntry("p2", "Имя", "Фамилия", 2006, "Лидер",
+        AgeGroup.M20, new BigDecimal("100")));
+    CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
+        group(AgeGroup.M18, finished("p2", 1, 100, 2006, "Лидер")));
+
+    IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+        () -> service.update(protocol, sheet));
+
+    assertTrue(error.getMessage().contains("М18"));
+    assertTrue(error.getMessage().contains("2006"));
+  }
+
+  // Год рождения в протоколе не влияет на лист. Участник p1 в М16 с годом 2010 в листе; в протоколе указан 2005.
+  // Группа не меняется, проверка не запускается, год остаётся 2010 из листа.
+  @Test
+  void birthYearFromProtocolIsIgnoredForExistingParticipant() {
+    RatingSheet sheet = sheet(RatingSeries.FOREST, new RatingEntry("p1", "Имя", "Фамилия", 2010, "Лидер",
+        AgeGroup.M16, new BigDecimal("100")));
+    CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
+        group(AgeGroup.M16, finished("p1", 1, 100, 2005, "Лидер")));
+
+    RatingEntry updated = entryOf(service.update(protocol, sheet), "p1");
+
+    assertEquals(Integer.valueOf(2010), updated.birthYear());
+  }
+
   // Группы МЖ10 участвуют в расчёте (раздел 3.2 README). Листа нет → Rсор = ранг возрастной группы M10 = 40.
   // Один финишёр → N = 2, Ri = 1 × 40 × 1 = 40,00; ТР_нов = 0,2 × 40 = 8,00; нормализация лидера → 100,00.
   @Test
@@ -101,14 +151,14 @@ class CurrentRankUpdateServiceTest {
     assertEquals(new BigDecimal("100.00"), rankOf(result, "w1"));
   }
 
-  // Участник p1 есть в листе (год 2010, команда «Лидер», ТР 100); в протоколе он выступил за «Istoc», год не распознан.
-  // Команда обновляется по протоколу, год рождения сохраняется из листа. Ri и ТР здесь не проверяем (см. тесты выше).
+  // Участник p1 есть в листе (год 2010, команда «Лидер», ТР 100); в протоколе он выступил за «Istoc» с годом 1990.
+  // Команда обновляется по протоколу, год рождения не меняется и остаётся 2010 из листа. Ri и ТР здесь не проверяем (см. тесты выше).
   @Test
-  void teamIsTakenFromProtocolAndBirthYearIsKeptWhenProtocolHasNoYear() {
+  void teamIsTakenFromProtocolAndBirthYearIsKeptFromSheet() {
     RatingSheet sheet = sheet(RatingSeries.FOREST, new RatingEntry("p1", "Имя", "Фамилия", 2010, "Лидер",
         AgeGroup.M18, new BigDecimal("100")));
     CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
-        group(AgeGroup.M18, finished("p1", 1, 100, null, "Istoc")));
+        group(AgeGroup.M18, finished("p1", 1, 100, 1990, "Istoc")));
 
     RatingEntry updated = entryOf(service.update(protocol, sheet), "p1");
 
