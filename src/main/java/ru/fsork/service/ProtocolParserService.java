@@ -17,11 +17,10 @@ import ru.fsork.dto.StartType;
 
 /**
  * Чтение PDF-протокола соревнования из ресурсов и преобразование его в {@link CompetitionProtocol}.
- * Протоколы лежат в {@code src/main/resources/protocols/}, имя файла имеет вид «ГГГГММДД название.pdf».
+ * Протокол лежит в папке соревнования, например {@code FOREST/2026/20260502_Онежская_весна_классика/},
+ * а имя файла имеет вид «ГГГГММДД название.pdf».
  */
 public class ProtocolParserService {
-
-  private static final String PROTOCOLS_DIRECTORY = "protocols/";
 
   // «20260502 Онежская весна классика.pdf»: дата ГГГГММДД из 8 цифр, затем название до расширения .pdf.
   private static final Pattern FILE_NAME = Pattern.compile("(?<date>\\d{8}) (?<name>.+)\\.pdf");
@@ -35,22 +34,24 @@ public class ProtocolParserService {
    * Читает протокол из ресурсов и разбирает его.
    * Название и дата соревнования берутся из имени файла, остальные параметры передаёт вызывающий код.
    *
-   * @param fileName  имя PDF-файла в каталоге protocols, например «20260502 Онежская весна классика.pdf»
+   * @param filePath  путь к PDF-файлу относительно каталога ресурсов, например
+   *                  «FOREST/2026/20260502_Онежская_весна_классика/20260502 Онежская весна классика.pdf»
    * @param level     уровень соревнования
    * @param series    серия рейтинга
    * @param startType тип старта
    * @return протокол с группами и участниками
    * @throws ProtocolException если имя файла некорректно, файл не найден или его не удалось разобрать
    */
-  public CompetitionProtocol parse(String fileName, CompetitionLevel level, RatingSeries series, StartType startType) {
-    Competition competition = competitionOf(fileName, level, series, startType);
-    String text = readText(fileName);
-    List<GroupResults> groups = textParser.parse(fileName, text);
+  public CompetitionProtocol parse(String filePath, CompetitionLevel level, RatingSeries series, StartType startType) {
+    Competition competition = competitionOf(filePath, level, series, startType);
+    String text = readText(filePath);
+    List<GroupResults> groups = textParser.parse(filePath, text);
     return new CompetitionProtocol(competition, groups);
   }
 
-  private static Competition competitionOf(String fileName, CompetitionLevel level, RatingSeries series,
+  private static Competition competitionOf(String filePath, CompetitionLevel level, RatingSeries series,
       StartType startType) {
+    String fileName = fileNameOf(filePath);
     Matcher matcher = FILE_NAME.matcher(fileName);
     if (!matcher.matches()) {
       throw new ProtocolException("Имя файла протокола «" + fileName
@@ -58,6 +59,10 @@ public class ProtocolParserService {
     }
     LocalDate date = dateOf(matcher.group("date"), fileName);
     return new Competition(matcher.group("name"), date, startType, series, level);
+  }
+
+  private static String fileNameOf(String filePath) {
+    return filePath.substring(filePath.lastIndexOf('/') + 1);
   }
 
   private static LocalDate dateOf(String text, String fileName) {
@@ -69,17 +74,16 @@ public class ProtocolParserService {
     }
   }
 
-  private String readText(String fileName) {
-    String resourcePath = PROTOCOLS_DIRECTORY + fileName;
-    try (InputStream pdf = ProtocolParserService.class.getClassLoader().getResourceAsStream(resourcePath)) {
+  private String readText(String filePath) {
+    try (InputStream pdf = ProtocolParserService.class.getClassLoader().getResourceAsStream(filePath)) {
       if (pdf == null) {
-        throw new ProtocolException("Файл протокола «" + fileName
-            + "» не найден в ресурсах (ожидался путь " + resourcePath + ")");
+        throw new ProtocolException("Файл протокола «" + filePath + "» не найден в ресурсах");
       }
       return textExtractor.extract(pdf);
     } catch (IOException e) {
-      throw new ProtocolException("Не удалось прочитать PDF-файл протокола «" + fileName + "»: "
+      throw new ProtocolException("Не удалось прочитать PDF-файл протокола «" + filePath + "»: "
           + e.getMessage());
     }
   }
 }
+

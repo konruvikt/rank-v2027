@@ -21,7 +21,8 @@ import ru.fsork.dto.StartType;
 
 class ProtocolParserServiceTest {
 
-  private static final String ONEGO_SPRING_PROTOCOL = "20260502 Онежская весна классика.pdf";
+  private static final String ONEGO_SPRING_PROTOCOL = "FOREST/2026/20260502_Онежская_весна_классика/20260502 Онежская весна классика.pdf";
+  private static final String MISSING_PROTOCOL = "FOREST/2026/20260101_Несуществующий_турнир/20260101 Несуществующий турнир.pdf";
 
   private final ProtocolParserService service = new ProtocolParserService();
 
@@ -101,16 +102,15 @@ class ProtocolParserServiceTest {
     assertEquals("Istoc", w16First.team());
   }
 
-  // Файл, которого нет в ресурсах, даёт ошибку с именем файла и путём, где его искали.
+  // Файл, которого нет в ресурсах, даёт ошибку с путём относительно ресурсов, по которому его искали.
   @Test
   void missingFileIsReportedWithRussianMessage() {
     ProtocolException exception = assertThrows(ProtocolException.class,
-        () -> service.parse("20260101 Несуществующий турнир.pdf",
+        () -> service.parse(MISSING_PROTOCOL,
             CompetitionLevel.ONEGO_SPRING, RatingSeries.FOREST, StartType.SEPARATE));
 
     assertTrue(exception.getMessage().contains("не найден"), exception.getMessage());
-    assertTrue(exception.getMessage().contains("protocols/20260101 Несуществующий турнир.pdf"),
-        exception.getMessage());
+    assertTrue(exception.getMessage().contains(MISSING_PROTOCOL), exception.getMessage());
   }
 
   // Имя без даты в начале не позволяет определить дату соревнования. Ошибка должна объяснить правильный формат.
