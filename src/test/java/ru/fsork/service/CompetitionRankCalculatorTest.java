@@ -15,6 +15,7 @@ import ru.fsork.dto.GroupResults;
 import ru.fsork.dto.ParticipantResult;
 import ru.fsork.dto.ParticipantStatus;
 import ru.fsork.dto.RatingEntry;
+import ru.fsork.dto.Gender;
 import ru.fsork.dto.RatingSeries;
 import ru.fsork.dto.RatingSheet;
 
@@ -94,7 +95,7 @@ class CompetitionRankCalculatorTest {
     List<RatingEntry> entries = new ArrayList<>(ranks(60, 50, 40, 30, 20, 10));
     entries.add(rating("dns", "1000"));
 
-    GroupComparativeRank result = calculator.calculate(group, new RatingSheet(RatingSeries.FOREST, entries));
+    GroupComparativeRank result = calculator.calculate(group, new RatingSheet(RatingSeries.FOREST, Gender.MALE, entries));
 
     assertEquals(new BigDecimal("41.20"), result.comparativeRank());
   }
@@ -180,11 +181,11 @@ class CompetitionRankCalculatorTest {
   }
 
   private static RatingSheet sheet(RatingEntry... entries) {
-    return new RatingSheet(RatingSeries.FOREST, List.of(entries));
+    return new RatingSheet(RatingSeries.FOREST, Gender.MALE, List.of(entries));
   }
 
   private static RatingSheet sheet(List<RatingEntry> entries) {
-    return new RatingSheet(RatingSeries.FOREST, entries);
+    return new RatingSheet(RatingSeries.FOREST, Gender.MALE, entries);
   }
 
   private static List<RatingEntry> ranks(int... ranks) {

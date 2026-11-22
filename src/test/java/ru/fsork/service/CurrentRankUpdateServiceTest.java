@@ -13,12 +13,14 @@ import ru.fsork.dto.AgeGroup;
 import ru.fsork.dto.Competition;
 import ru.fsork.dto.CompetitionLevel;
 import ru.fsork.dto.CompetitionProtocol;
+import ru.fsork.dto.Gender;
 import ru.fsork.dto.GroupResults;
 import ru.fsork.dto.ParticipantResult;
 import ru.fsork.dto.ParticipantStatus;
 import ru.fsork.dto.RatingEntry;
 import ru.fsork.dto.RatingSeries;
 import ru.fsork.dto.RatingSheet;
+import ru.fsork.dto.RatingSheets;
 import ru.fsork.dto.StartType;
 
 class CurrentRankUpdateServiceTest {
@@ -38,7 +40,7 @@ class CurrentRankUpdateServiceTest {
   // Нормализация по лидеру 95,79 (множитель 100 / 95,79): p1 = 100,00; p2 = 54,49; p3 = 81,85; p4 = 58,80 × 100 / 95,79 = 61,384… → 61,38.
   @Test
   void rankIsUpdatedByWeightedFormulaAndNormalizedToLeaderHundred() {
-    RatingSheet sheet = sheet(RatingSeries.FOREST,
+    RatingSheets sheet = sheet(RatingSeries.FOREST,
         rating("p1", AgeGroup.M18, "100"),
         rating("p2", AgeGroup.M18, "50"),
         rating("p3", AgeGroup.M18, "80"),
@@ -46,7 +48,7 @@ class CurrentRankUpdateServiceTest {
     CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
         group(AgeGroup.M18, finished("p1", 1, 100), finished("p2", 2, 110), dnf("p3")));
 
-    RatingSheet result = service.update(protocol, sheet);
+    RatingSheets result = service.update(protocol, sheet);
 
     assertEquals(4, result.entries().size());
     assertEquals(new BigDecimal("100.00"), rankOf(result, "p1"));
@@ -60,14 +62,33 @@ class CurrentRankUpdateServiceTest {
   // ТР_нов = 0,2 × 80 = 16,00; он же лидер мужского листа → нормализация даёт 100,00.
   @Test
   void newParticipantWithoutPreviousRankGetsAlphaTimesRankAndBecomesLeader() {
-    RatingSheet sheet = sheet(RatingSeries.FOREST);
+    RatingSheets sheet = sheet(RatingSeries.FOREST);
     CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
         group(AgeGroup.M18, finished("newcomer", 1, 100)));
 
-    RatingSheet result = service.update(protocol, sheet);
+    RatingSheets result = service.update(protocol, sheet);
 
     assertEquals(1, result.entries().size());
     assertEquals(new BigDecimal("100.00"), rankOf(result, "newcomer"));
+  }
+
+  // Новые участники попадают на лист своего пола и нормализуются отдельно от другого пола.
+  // Единственный финишёр M18 → Rсор = ранг возрастной группы M18 = 80; N = 2, Ri = 80; ТР_нов = 0,2 × 80 = 16 → лидер 100,00.
+  // Единственная финишёрка W20 → Rсор = ранг возрастной группы W20 = 90; Ri = 90; ТР_нов = 0,2 × 90 = 18 → лидер 100,00.
+  // Мужской лист содержит только newman, женский — только newwoman.
+  @Test
+  void newParticipantsAreAddedToSheetOfTheirOwnGender() {
+    RatingSheets sheets = sheet(RatingSeries.FOREST);
+    CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
+        group(AgeGroup.M18, finished("newman", 1, 100)),
+        group(AgeGroup.W20, finished("newwoman", 1, 100)));
+
+    RatingSheets result = service.update(protocol, sheets);
+
+    assertEquals(List.of("newman"), idsOf(result.sheetOf(Gender.MALE)));
+    assertEquals(List.of("newwoman"), idsOf(result.sheetOf(Gender.FEMALE)));
+    assertEquals(new BigDecimal("100.00"), rankOf(result, "newman"));
+    assertEquals(new BigDecimal("100.00"), rankOf(result, "newwoman"));
   }
 
   // Участник p1 в листе: М16, год рождения 2010 (допустим в М16: 2026 − 16 = 2010), ТР 100.
@@ -76,7 +97,7 @@ class CurrentRankUpdateServiceTest {
   // ТР_нов = 0,8 × 100 + 0,2 × 80 = 96; он же лидер листа → нормализация даёт 100,00.
   @Test
   void changedGroupIsValidatedBySheetBirthYearAndNewGroupIsTakenIntoSheet() {
-    RatingSheet sheet = sheet(RatingSeries.FOREST, new RatingEntry("p1", "Имя", "Фамилия", 2010, "Лидер",
+    RatingSheets sheet = sheet(RatingSeries.FOREST, new RatingEntry("p1", "Имя", "Фамилия", 2010, "Лидер",
         AgeGroup.M16, new BigDecimal("100")));
     CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
         group(AgeGroup.M18, finished("p1", 1, 100, 2010, "Лидер")));
@@ -93,7 +114,7 @@ class CurrentRankUpdateServiceTest {
   // сообщаем понятной ошибкой с группой и годом рождения из листа.
   @Test
   void changedGroupWithSheetBirthYearOutsideNewGroupIsRejected() {
-    RatingSheet sheet = sheet(RatingSeries.FOREST, new RatingEntry("p2", "Имя", "Фамилия", 2006, "Лидер",
+    RatingSheets sheet = sheet(RatingSeries.FOREST, new RatingEntry("p2", "Имя", "Фамилия", 2006, "Лидер",
         AgeGroup.M20, new BigDecimal("100")));
     CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
         group(AgeGroup.M18, finished("p2", 1, 100, 2006, "Лидер")));
@@ -109,7 +130,7 @@ class CurrentRankUpdateServiceTest {
   // Группа не меняется, проверка не запускается, год остаётся 2010 из листа.
   @Test
   void birthYearFromProtocolIsIgnoredForExistingParticipant() {
-    RatingSheet sheet = sheet(RatingSeries.FOREST, new RatingEntry("p1", "Имя", "Фамилия", 2010, "Лидер",
+    RatingSheets sheet = sheet(RatingSeries.FOREST, new RatingEntry("p1", "Имя", "Фамилия", 2010, "Лидер",
         AgeGroup.M16, new BigDecimal("100")));
     CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
         group(AgeGroup.M16, finished("p1", 1, 100, 2005, "Лидер")));
@@ -123,11 +144,11 @@ class CurrentRankUpdateServiceTest {
   // Один финишёр → N = 2, Ri = 1 × 40 × 1 = 40,00; ТР_нов = 0,2 × 40 = 8,00; нормализация лидера → 100,00.
   @Test
   void groupM10IsIncludedInRanking() {
-    RatingSheet sheet = sheet(RatingSeries.FOREST);
+    RatingSheets sheet = sheet(RatingSeries.FOREST);
     CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
         group(AgeGroup.M10, finished("kid", 1, 100)));
 
-    RatingSheet result = service.update(protocol, sheet);
+    RatingSheets result = service.update(protocol, sheet);
 
     assertEquals(new BigDecimal("100.00"), rankOf(result, "kid"));
   }
@@ -138,14 +159,14 @@ class CurrentRankUpdateServiceTest {
   // Общая нормализация по 100,60 дала бы w1 = 40,00; раздельная даёт w1 = 100,00.
   @Test
   void maleAndFemaleRatingsAreNormalizedSeparately() {
-    RatingSheet sheet = sheet(RatingSeries.FOREST,
+    RatingSheets sheet = sheet(RatingSeries.FOREST,
         rating("p1", AgeGroup.M18, "100"),
         rating("w1", AgeGroup.W18, "40"));
     CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
         group(AgeGroup.M18, finished("p1", 1, 100)),
         group(AgeGroup.W18, finished("w1", 1, 120)));
 
-    RatingSheet result = service.update(protocol, sheet);
+    RatingSheets result = service.update(protocol, sheet);
 
     assertEquals(new BigDecimal("100.00"), rankOf(result, "p1"));
     assertEquals(new BigDecimal("100.00"), rankOf(result, "w1"));
@@ -155,7 +176,7 @@ class CurrentRankUpdateServiceTest {
   // Команда обновляется по протоколу, год рождения не меняется и остаётся 2010 из листа. Ri и ТР здесь не проверяем (см. тесты выше).
   @Test
   void teamIsTakenFromProtocolAndBirthYearIsKeptFromSheet() {
-    RatingSheet sheet = sheet(RatingSeries.FOREST, new RatingEntry("p1", "Имя", "Фамилия", 2010, "Лидер",
+    RatingSheets sheet = sheet(RatingSeries.FOREST, new RatingEntry("p1", "Имя", "Фамилия", 2010, "Лидер",
         AgeGroup.M18, new BigDecimal("100")));
     CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
         group(AgeGroup.M18, finished("p1", 1, 100, 1990, "Istoc")));
@@ -169,7 +190,7 @@ class CurrentRankUpdateServiceTest {
   // Новый участник (его не было в листе) получает год рождения и команду из протокола.
   @Test
   void newParticipantGetsBirthYearAndTeamFromProtocol() {
-    RatingSheet sheet = sheet(RatingSeries.FOREST);
+    RatingSheets sheet = sheet(RatingSeries.FOREST);
     CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
         group(AgeGroup.M18, finished("newcomer", 1, 100, 2009, "Лидер")));
 
@@ -182,7 +203,7 @@ class CurrentRankUpdateServiceTest {
   // Протокол другого зачёта не может обновить лист рейтинга: сообщаем понятной ошибкой.
   @Test
   void protocolOfAnotherSeriesIsRejectedWithRussianMessage() {
-    RatingSheet sheet = sheet(RatingSeries.PARK, rating("p1", AgeGroup.M18, "100"));
+    RatingSheets sheet = sheet(RatingSeries.PARK, rating("p1", AgeGroup.M18, "100"));
     CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
         group(AgeGroup.M18, finished("p1", 1, 100)));
 
@@ -194,7 +215,7 @@ class CurrentRankUpdateServiceTest {
 
   @Test
   void nullProtocolIsRejected() {
-    RatingSheet sheet = sheet(RatingSeries.FOREST);
+    RatingSheets sheet = sheet(RatingSeries.FOREST);
 
     assertThrows(NullPointerException.class, () -> service.update(null, sheet));
   }
@@ -206,19 +227,23 @@ class CurrentRankUpdateServiceTest {
     assertThrows(NullPointerException.class, () -> service.update(protocol, null));
   }
 
-  private static BigDecimal rankOf(RatingSheet sheet, String participantId) {
+  private static BigDecimal rankOf(RatingSheets sheet, String participantId) {
     return entryOf(sheet, participantId).currentRank();
   }
 
-  private static RatingEntry entryOf(RatingSheet sheet, String participantId) {
+  private static RatingEntry entryOf(RatingSheets sheet, String participantId) {
     return sheet.entries().stream()
         .filter(entry -> entry.participantId().equals(participantId))
         .findFirst()
         .orElseThrow();
   }
 
-  private static RatingSheet sheet(RatingSeries series, RatingEntry... entries) {
-    return new RatingSheet(series, List.of(entries));
+  private static RatingSheets sheet(RatingSeries series, RatingEntry... entries) {
+    return RatingSheets.of(series, List.of(entries));
+  }
+
+  private static List<String> idsOf(RatingSheet sheet) {
+    return sheet.entries().stream().map(RatingEntry::participantId).toList();
   }
 
   private static RatingEntry rating(String id, AgeGroup group, String currentRank) {

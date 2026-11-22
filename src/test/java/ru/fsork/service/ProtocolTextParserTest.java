@@ -14,11 +14,12 @@ import ru.fsork.dto.ParticipantStatus;
 import ru.fsork.dto.RatingEntry;
 import ru.fsork.dto.RatingSeries;
 import ru.fsork.dto.RatingSheet;
+import ru.fsork.dto.RatingSheets;
 
 class ProtocolTextParserTest {
 
   private static final String FILE_NAME = "test.pdf";
-  private static final RatingSheet EMPTY_SHEET = new RatingSheet(RatingSeries.FOREST, List.of());
+  private static final RatingSheets EMPTY_SHEET = RatingSheets.of(RatingSeries.FOREST, List.of());
 
   private final ProtocolTextParser parser = new ProtocolTextParser();
 
@@ -233,7 +234,7 @@ class ProtocolTextParserTest {
         п/п Фамилия, Имя Г.р Разр. Команда Номер Результат Место Отст. Очки
         1 Иванов Иван 2010 Лидер 835 00:15:30 1 40
         """;
-    RatingSheet sheet = new RatingSheet(RatingSeries.FOREST, List.of(
+    RatingSheets sheet = RatingSheets.of(RatingSeries.FOREST, List.of(
         new RatingEntry("m-a", "Иван", "Иванов", 2010, "Лидер", AgeGroup.M16, new BigDecimal("100"))));
 
     List<GroupResults> groups = parser.parse(FILE_NAME, text, sheet);

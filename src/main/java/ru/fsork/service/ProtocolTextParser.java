@@ -8,7 +8,7 @@ import ru.fsork.dto.AgeGroup;
 import ru.fsork.dto.Gender;
 import ru.fsork.dto.GroupResults;
 import ru.fsork.dto.ParticipantResult;
-import ru.fsork.dto.RatingSheet;
+import ru.fsork.dto.RatingSheets;
 
 /**
  * Разбор текста протокола на возрастные группы и строки участников.
@@ -46,11 +46,11 @@ class ProtocolTextParser {
    *
    * @param fileName    имя файла, нужно только для сообщений об ошибках
    * @param text        текст протокола, полученный из PDF
-   * @param ratingSheet лист текущего рейтинга того же зачёта, по нему сопоставляются id
+   * @param ratingSheets рейтинг того же зачёта, по листам мужчин и женщин сопоставляются id
    * @return группы в порядке следования в протоколе; открытый класс исключён
    * @throws ProtocolException если строка не распознана или в протоколе нет ни одной группы
    */
-  List<GroupResults> parse(String fileName, String text, RatingSheet ratingSheet) {
+  List<GroupResults> parse(String fileName, String text, RatingSheets ratingSheets) {
     List<Section> sections = new ArrayList<>();
     Section current = null;
     String[] lines = text.split("\\R");
@@ -80,14 +80,14 @@ class ProtocolTextParser {
     return sections.stream()
         .filter(section -> !section.isOpenClass())
         .map(section -> new GroupResults(section.ageGroup(), section.participants().stream()
-            .map(result -> withMappedParticipantId(result, section.ageGroup().gender(), ratingSheet))
+            .map(result -> withMappedParticipantId(result, section.ageGroup().gender(), ratingSheets))
             .toList()))
         .toList();
   }
 
-  private ParticipantResult withMappedParticipantId(ParticipantResult result, Gender gender, RatingSheet ratingSheet) {
+  private ParticipantResult withMappedParticipantId(ParticipantResult result, Gender gender, RatingSheets ratingSheets) {
     String participantId = participantIdMapper.findParticipantId(
-        result.lastName(), result.firstName(), result.birthYear(), result.team(), gender, ratingSheet);
+        result.lastName(), result.firstName(), result.birthYear(), result.team(), gender, ratingSheets);
     return result.withParticipantId(participantId);
   }
 

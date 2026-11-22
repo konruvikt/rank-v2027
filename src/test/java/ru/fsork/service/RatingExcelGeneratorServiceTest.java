@@ -36,6 +36,7 @@ import ru.fsork.dto.AgeGroup;
 import ru.fsork.dto.RatingEntry;
 import ru.fsork.dto.RatingSeries;
 import ru.fsork.dto.RatingSheet;
+import ru.fsork.dto.RatingSheets;
 
 // Все файлы сохраняются в target/rating-excel-test-output и не удаляются после прогона, чтобы их можно было открыть вручную.
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
@@ -70,7 +71,7 @@ class RatingExcelGeneratorServiceTest {
   // Один файл содержит три листа: «Мужчины», «Женщины» и «Метаданные». Мужчины и женщины не смешиваются.
   @Test
   void generatesSingleRatingFileWithMaleFemaleAndMetadataSheets() throws IOException {
-    RatingSheet sheet = sheet(
+    RatingSheets sheet = sheet(
         entry("m1", "Иванов", AgeGroup.M18, "61.38"),
         entry("w1", "Смирнова", AgeGroup.W18, "90.00"));
 
@@ -89,7 +90,7 @@ class RatingExcelGeneratorServiceTest {
   // 100,00 → 81,85 → 61,38, а № — место в рейтинге: 1, 2, 3. Женщина с рангом 90,00 на этот лист не попадает.
   @Test
   void maleSheetContainsOnlyMenSortedByRankDescendingWithPlaceNumbers() throws IOException {
-    RatingSheet sheet = sheet(
+    RatingSheets sheet = sheet(
         entry("m-a", "Иванов", AgeGroup.M18, "61.38"),
         entry("m-b", "Петров", AgeGroup.M16, "100.00"),
         entry("m-c", "Сидоров", AgeGroup.M35, "81.85"),
@@ -107,7 +108,7 @@ class RatingExcelGeneratorServiceTest {
   // Лист «Женщины» строится по тем же правилам: сортировка по рангу и № с 1. Мужчина с рангом 100,00 сюда не попадает.
   @Test
   void femaleSheetContainsOnlyWomenSortedByRankDescending() throws IOException {
-    RatingSheet sheet = sheet(
+    RatingSheets sheet = sheet(
         entry("w-a", "Белова", AgeGroup.W16, "70.50"),
         entry("w-b", "Орлова", AgeGroup.W35, "95.25"),
         entry("m1", "Иванов", AgeGroup.M18, "100.00"));
@@ -277,7 +278,7 @@ class RatingExcelGeneratorServiceTest {
   @Test
   @Order(Integer.MAX_VALUE)
   void leavesRealisticSampleFilesForManualReview() throws IOException {
-    RatingSheet sheet = sheet(
+    RatingSheets sheet = sheet(
         new RatingEntry("p1", "Андрей", "Петров", 2010, "Истоки", AgeGroup.M16, new BigDecimal("100.00")),
         new RatingEntry("p2", "Иван", "Сидоров", 1990, "Лидер", AgeGroup.M35, new BigDecimal("81.85")),
         new RatingEntry("p3", "Олег", "Иванов", 2008, "", AgeGroup.M18, new BigDecimal("61.38")),
@@ -310,12 +311,12 @@ class RatingExcelGeneratorServiceTest {
             PREVIOUS_RATING_FILE, null));
   }
 
-  private void generate(RatingSheet sheet, Path targetDirectory) {
+  private void generate(RatingSheets sheet, Path targetDirectory) {
     service.generateRatingFile(sheet, targetDirectory, PREVIOUS_RATING_FILE, PROTOCOL_FILE);
   }
 
-  private static RatingSheet sheet(RatingEntry... entries) {
-    return new RatingSheet(RatingSeries.FOREST, List.of(entries));
+  private static RatingSheets sheet(RatingEntry... entries) {
+    return RatingSheets.of(RatingSeries.FOREST, List.of(entries));
   }
 
   private static RatingEntry entry(String id, String lastName, AgeGroup group, String rank) {

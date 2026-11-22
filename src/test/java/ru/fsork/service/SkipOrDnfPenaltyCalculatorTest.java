@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import ru.fsork.config.RatingConfig;
 import ru.fsork.dto.AgeGroup;
 import ru.fsork.dto.RatingEntry;
+import ru.fsork.dto.Gender;
 import ru.fsork.dto.RatingSeries;
 import ru.fsork.dto.RatingSheet;
 
@@ -70,7 +71,7 @@ class SkipOrDnfPenaltyCalculatorTest {
   }
 
   private static RatingSheet sheet(RatingEntry... entries) {
-    return new RatingSheet(RatingSeries.FOREST, List.of(entries));
+    return new RatingSheet(RatingSeries.FOREST, Gender.MALE, List.of(entries));
   }
 
   private static RatingEntry rating(String id, String currentRank) {

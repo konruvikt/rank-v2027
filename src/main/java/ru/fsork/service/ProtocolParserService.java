@@ -13,7 +13,7 @@ import ru.fsork.dto.CompetitionLevel;
 import ru.fsork.dto.CompetitionProtocol;
 import ru.fsork.dto.GroupResults;
 import ru.fsork.dto.RatingSeries;
-import ru.fsork.dto.RatingSheet;
+import ru.fsork.dto.RatingSheets;
 import ru.fsork.dto.StartType;
 
 /**
@@ -40,15 +40,15 @@ public class ProtocolParserService {
    * @param level     уровень соревнования
    * @param series    серия рейтинга
    * @param startType   тип старта
-   * @param ratingSheet лист текущего рейтинга того же зачёта, по нему участникам присваиваются id
+   * @param ratingSheets рейтинг того же зачёта, по листам мужчин и женщин участникам присваиваются id
    * @return протокол с группами и участниками
    * @throws ProtocolException если имя файла некорректно, файл не найден или его не удалось разобрать
    */
   public CompetitionProtocol parse(String filePath, CompetitionLevel level, RatingSeries series, StartType startType,
-      RatingSheet ratingSheet) {
+      RatingSheets ratingSheets) {
     Competition competition = competitionOf(filePath, level, series, startType);
     String text = readText(filePath);
-    List<GroupResults> groups = textParser.parse(filePath, text, ratingSheet);
+    List<GroupResults> groups = textParser.parse(filePath, text, ratingSheets);
     return new CompetitionProtocol(competition, groups);
   }
 

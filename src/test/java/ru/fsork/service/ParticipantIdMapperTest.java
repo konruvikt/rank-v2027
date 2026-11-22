@@ -18,6 +18,7 @@ import ru.fsork.dto.Gender;
 import ru.fsork.dto.RatingEntry;
 import ru.fsork.dto.RatingSeries;
 import ru.fsork.dto.RatingSheet;
+import ru.fsork.dto.RatingSheets;
 
 class ParticipantIdMapperTest {
 
@@ -53,7 +54,7 @@ class ParticipantIdMapperTest {
   // p2 «Петров Игорь 2010, Лидер, M16» (отсеивается именем). Совпадает только p1.
   @Test
   void firstStageMatchesGenderLastNameFirstNameAndBirthYear() {
-    RatingSheet sheet = sheet(
+    RatingSheets sheet = sheet(
         entry("p1", "Иван", "Петров", 2010, "Лидер", AgeGroup.M16),
         entry("w1", "Иван", "Петров", 2010, "Istoc", AgeGroup.W16),
         entry("p2", "Игорь", "Петров", 2010, "Лидер", AgeGroup.M16));
@@ -65,7 +66,7 @@ class ParticipantIdMapperTest {
   // Этап 1 находит p1 по полу, фамилии, имени и году, команду не сравнивает.
   @Test
   void teamIsNotCheckedOnFirstStage() {
-    RatingSheet sheet = sheet(entry("p1", "Иван", "Петров", 2010, "Лидер", AgeGroup.M16));
+    RatingSheets sheet = sheet(entry("p1", "Иван", "Петров", 2010, "Лидер", AgeGroup.M16));
 
     assertEquals("p1", mapper.findParticipantId("Петров", "Иван", 2010, "Istoc", Gender.MALE, sheet));
   }
@@ -74,7 +75,7 @@ class ParticipantIdMapperTest {
   // Этап 1 не находит ничего (имя), поэтому ищем по сочетанию «пол, фамилия, год, команда».
   @Test
   void secondStageSkipsFirstName() {
-    RatingSheet sheet = sheet(entry("p1", "Иван", "Петров", 2010, "Лидер", AgeGroup.M16));
+    RatingSheets sheet = sheet(entry("p1", "Иван", "Петров", 2010, "Лидер", AgeGroup.M16));
 
     assertEquals("p1", mapper.findParticipantId("Петров", "Ив", 2010, "Лидер", Gender.MALE, sheet));
   }
@@ -82,7 +83,7 @@ class ParticipantIdMapperTest {
   // Этап 2 без фамилии: имя «Иван», год 2010 и команда «Лидер» совпадают с p1; фамилия «Петрова» не совпадает.
   @Test
   void secondStageSkipsLastName() {
-    RatingSheet sheet = sheet(entry("p1", "Иван", "Петров", 2010, "Лидер", AgeGroup.M16));
+    RatingSheets sheet = sheet(entry("p1", "Иван", "Петров", 2010, "Лидер", AgeGroup.M16));
 
     assertEquals("p1", mapper.findParticipantId("Петрова", "Иван", 2010, "Лидер", Gender.MALE, sheet));
   }
@@ -90,7 +91,7 @@ class ParticipantIdMapperTest {
   // Этап 2 без года рождения: фамилия «Петров», имя «Иван» и команда «Лидер» совпадают с p1; год 2011 не совпадает.
   @Test
   void secondStageSkipsBirthYear() {
-    RatingSheet sheet = sheet(entry("p1", "Иван", "Петров", 2010, "Лидер", AgeGroup.M16));
+    RatingSheets sheet = sheet(entry("p1", "Иван", "Петров", 2010, "Лидер", AgeGroup.M16));
 
     assertEquals("p1", mapper.findParticipantId("Петров", "Иван", 2011, "Лидер", Gender.MALE, sheet));
   }
@@ -99,7 +100,7 @@ class ParticipantIdMapperTest {
   // Женщина с теми же фамилией, именем (с опечаткой «Ив»), годом и командой не должна найти p1 на этапе 2.
   @Test
   void genderIsRequiredOnSecondStage() {
-    RatingSheet sheet = sheet(entry("p1", "Иван", "Петров", 2010, "Лидер", AgeGroup.M16));
+    RatingSheets sheet = sheet(entry("p1", "Иван", "Петров", 2010, "Лидер", AgeGroup.M16));
 
     assertNull(mapper.findParticipantId("Петров", "Ив", 2010, "Лидер", Gender.FEMALE, sheet));
   }
@@ -108,7 +109,7 @@ class ParticipantIdMapperTest {
   // Проверяем, что в логе есть фамилия, имя и оба id.
   @Test
   void ambiguousFirstStageReturnsNullAndLogsAllFoundEntries() {
-    RatingSheet sheet = sheet(
+    RatingSheets sheet = sheet(
         entry("p1", "Иван", "Петров", 2010, "Лидер", AgeGroup.M16),
         entry("p2", "Иван", "Петров", 2010, "Istoc", AgeGroup.M16));
 
@@ -125,7 +126,7 @@ class ParticipantIdMapperTest {
   // по «пол, фамилия, год, команда». Два результата на этапе 2 → null и лог.
   @Test
   void ambiguousSecondStageReturnsNullAndLogsAllFoundEntries() {
-    RatingSheet sheet = sheet(
+    RatingSheets sheet = sheet(
         entry("p1", "Иван", "Петров", 2010, "Лидер", AgeGroup.M16),
         entry("p2", "Игорь", "Петров", 2010, "Лидер", AgeGroup.M16));
 
@@ -139,7 +140,7 @@ class ParticipantIdMapperTest {
   // Ни один этап не находит совпадения: в листе другой участник с другими фамилией и годом.
   @Test
   void notFoundReturnsNullWithoutLogging() {
-    RatingSheet sheet = sheet(entry("p1", "Иван", "Сидоров", 1990, "Лидер", AgeGroup.M35));
+    RatingSheets sheet = sheet(entry("p1", "Иван", "Сидоров", 1990, "Лидер", AgeGroup.M35));
 
     assertNull(mapper.findParticipantId("Петров", "Иван", 2010, "Лидер", Gender.MALE, sheet));
     assertTrue(loggedMessages.isEmpty());
@@ -149,7 +150,7 @@ class ParticipantIdMapperTest {
   // Этап 1 находит p1: фамилия и имя сравниваются без учёта регистра, год и пол совпадают.
   @Test
   void matchingIgnoresLetterCaseOfLastNameFirstNameAndTeam() {
-    RatingSheet sheet = sheet(entry("p1", "Иван", "Петров", 2010, "Лидер", AgeGroup.M16));
+    RatingSheets sheet = sheet(entry("p1", "Иван", "Петров", 2010, "Лидер", AgeGroup.M16));
 
     assertEquals("p1", mapper.findParticipantId("ПЕТРОВ", "иван", 2010, "лидер", Gender.MALE, sheet));
   }
@@ -158,7 +159,7 @@ class ParticipantIdMapperTest {
   // в записях «петров», «2010», «ЛИДЕР» — p1 находится.
   @Test
   void matchingIgnoresLetterCaseOnSecondStage() {
-    RatingSheet sheet = sheet(entry("p1", "Иван", "Петров", 2010, "Лидер", AgeGroup.M16));
+    RatingSheets sheet = sheet(entry("p1", "Иван", "Петров", 2010, "Лидер", AgeGroup.M16));
 
     assertEquals("p1", mapper.findParticipantId("петров", "Ив", 2010, "ЛИДЕР", Gender.MALE, sheet));
   }
@@ -166,13 +167,13 @@ class ParticipantIdMapperTest {
   // Пустой лист рейтинга: участника нет ни на одном этапе, возвращаем null.
   @Test
   void emptySheetReturnsNull() {
-    RatingSheet sheet = sheet();
+    RatingSheets sheet = sheet();
 
     assertNull(mapper.findParticipantId("Петров", "Иван", 2010, "Лидер", Gender.MALE, sheet));
   }
 
-  private static RatingSheet sheet(RatingEntry... entries) {
-    return new RatingSheet(RatingSeries.FOREST, List.of(entries));
+  private static RatingSheets sheet(RatingEntry... entries) {
+    return RatingSheets.of(RatingSeries.FOREST, List.of(entries));
   }
 
   private static RatingEntry entry(String id, String firstName, String lastName, Integer birthYear, String team,

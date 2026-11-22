@@ -14,6 +14,7 @@ import ru.fsork.dto.CompetitionProtocol;
 import ru.fsork.dto.GroupResults;
 import ru.fsork.dto.RatingEntry;
 import ru.fsork.dto.RatingSheet;
+import ru.fsork.dto.RatingSheets;
 
 /**
  * Обновление текущего ранга (ТР) по результатам зачётного старта.
@@ -30,23 +31,32 @@ public class CurrentRankUpdateService {
   private final AgeGroupValidator ageGroupValidator = new AgeGroupValidator();
 
   /**
-   * Рассчитывает новый лист рейтинга по результатам старта.
+   * Рассчитывает новый рейтинг зачёта по результатам старта. Каждый пол обновляется отдельно.
    * Финишировавшие участники получают ТР_нов = (1 − α) × ТР_стар + α × Ri, где Ri рассчитывается по группам протокола.
    * Участники листа без результата (не стартовавшие, снятые, отсутствующие в протоколе) получают штраф ТР_нов = ТР_стар × (1 − β).
    * Участники, впервые финишировавшие, считаются с ТР_стар = 0.
-   * Затем ТР каждого пола нормализуется так, чтобы лидер имел 100 баллов.
+   * Затем ТР каждого пола нормализуется так, чтобы лидер этого пола имел 100 баллов.
    *
-   * @param protocol   протокол прошедшего старта
-   * @param ratingSheet текущий лист рейтинга того же зачёта
-   * @return новый лист рейтинга; участников не меньше, чем в исходном листе
+   * @param protocol    протокол прошедшего старта
+   * @param ratingSheets текущий рейтинг того же зачёта
+   * @return новый рейтинг зачёта; участников не меньше, чем в исходном листе каждого пола
    */
-  public RatingSheet update(CompetitionProtocol protocol, RatingSheet ratingSheet) {
+  public RatingSheets update(CompetitionProtocol protocol, RatingSheets ratingSheets) {
     Objects.requireNonNull(protocol, "Протокол соревнования не указан");
-    Objects.requireNonNull(ratingSheet, "Лист рейтинга не указан");
-    if (protocol.competition().series() != ratingSheet.series()) {
+    Objects.requireNonNull(ratingSheets, "Рейтинг зачёта не указан");
+    if (protocol.competition().series() != ratingSheets.series()) {
       throw new IllegalArgumentException("Зачёт протокола не совпадает с зачётом листа рейтинга");
     }
-    Map<String, RatingEntry> comparativeEntries = comparativeEntriesOf(protocol, ratingSheet);
+    return new RatingSheets(
+        updateSheet(protocol, ratingSheets.male()),
+        updateSheet(protocol, ratingSheets.female()));
+  }
+
+  private RatingSheet updateSheet(CompetitionProtocol protocol, RatingSheet ratingSheet) {
+    List<GroupResults> groups = protocol.groupResults().stream()
+        .filter(group -> group.group().gender() == ratingSheet.gender())
+        .toList();
+    Map<String, RatingEntry> comparativeEntries = comparativeEntriesOf(groups, protocol, ratingSheet);
     Set<String> ratedIds = ratingSheet.entries().stream()
         .map(RatingEntry::participantId)
         .collect(Collectors.toSet());
@@ -59,16 +69,17 @@ public class CurrentRankUpdateService {
         .filter(entry -> !ratedIds.contains(entry.participantId()))
         .map(this::newParticipantEntry)
         .forEach(updated::add);
-    return new RatingSheet(ratingSheet.series(), ratingNormalizer.normalize(updated));
+    return new RatingSheet(ratingSheet.series(), ratingSheet.gender(), ratingNormalizer.normalize(updated));
   }
 
   /**
    * Ri для всех финишировавших участников протокола, по участнику.
    */
-  private Map<String, RatingEntry> comparativeEntriesOf(CompetitionProtocol protocol, RatingSheet ratingSheet) {
+  private Map<String, RatingEntry> comparativeEntriesOf(
+      List<GroupResults> groups, CompetitionProtocol protocol, RatingSheet ratingSheet) {
     BigDecimal k = protocol.competition().startType().coefficient();
     Map<String, RatingEntry> result = new LinkedHashMap<>();
-    for (GroupResults group : protocol.groupResults()) {
+    for (GroupResults group : groups) {
       for (RatingEntry entry : participantRankCalculator.calculate(group, ratingSheet, k)) {
         if (result.putIfAbsent(entry.participantId(), entry) != null) {
           throw new IllegalArgumentException(

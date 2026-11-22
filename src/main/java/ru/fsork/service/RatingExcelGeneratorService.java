@@ -25,6 +25,7 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import ru.fsork.dto.Gender;
 import ru.fsork.dto.RatingEntry;
 import ru.fsork.dto.RatingSheet;
+import ru.fsork.dto.RatingSheets;
 
 /**
  * Формирует Excel-файл рейтинга (.xlsx) с листами «Мужчины», «Женщины» и «Метаданные».
@@ -63,20 +64,20 @@ public class RatingExcelGeneratorService {
    * Создаёт файл рейтинга в директории соревнования с листами мужчин и женщин.
    * Если участников какого-либо пола нет, соответствующий лист содержит только заголовок.
    *
-   * @param ratingSheet         лист рейтинга с уже рассчитанными рангами
+   * @param ratingSheets        рейтинг зачёта с уже рассчитанными рангами
    * @param targetDirectory     существующая папка соревнования, имя которой начинается с ГГГГММДД_
    * @param previousRatingFile  файл предыдущего рейтинга, попадает в метаданные; {@code null}, если рейтинг первый
    * @param protocolFile        файл протокола, по которому обновлён ранг, попадает в метаданные
-   * @throws IllegalArgumentException если лист пуст, папка не существует, её имя не содержит дату
+   * @throws IllegalArgumentException если рейтинг пуст, папка не существует, её имя не содержит дату
    *                                  или файл предыдущего рейтинга не найден
    * @throws UncheckedIOException     если файл не удалось записать
    */
-  public void generateRatingFile(RatingSheet ratingSheet, Path targetDirectory, Path previousRatingFile,
+  public void generateRatingFile(RatingSheets ratingSheets, Path targetDirectory, Path previousRatingFile,
       Path protocolFile) {
-    Objects.requireNonNull(ratingSheet, "Лист рейтинга не указан");
+    Objects.requireNonNull(ratingSheets, "Рейтинг зачёта не указан");
     Objects.requireNonNull(targetDirectory, "Директория для файлов рейтинга не указана");
     Objects.requireNonNull(protocolFile, "Файл протокола не указан");
-    if (ratingSheet.entries().isEmpty()) {
+    if (ratingSheets.entries().isEmpty()) {
       throw new IllegalArgumentException("Лист рейтинга пуст: нечего записывать в Excel-файл");
     }
     if (!Files.isDirectory(targetDirectory)) {
@@ -87,9 +88,9 @@ public class RatingExcelGeneratorService {
     }
     LocalDate eventDate = eventDateOf(targetDirectory);
     String generatedAt = LocalDateTime.now(clock).format(GENERATED_AT_FORMAT);
-    List<MetadataItem> metadata = metadataOf(ratingSheet, targetDirectory, eventDate,
+    List<MetadataItem> metadata = metadataOf(ratingSheets, targetDirectory, eventDate,
         previousRatingFile, protocolFile, generatedAt);
-    writeWorkbook(targetDirectory.resolve(fileName(eventDate)), ratingSheet, metadata);
+    writeWorkbook(targetDirectory.resolve(fileName(eventDate)), ratingSheets, metadata);
   }
 
   private static LocalDate eventDateOf(Path targetDirectory) {
@@ -123,33 +124,32 @@ public class RatingExcelGeneratorService {
     };
   }
 
-  private static List<RatingEntry> entriesOf(RatingSheet ratingSheet, Gender gender) {
+  private static List<RatingEntry> sortedEntriesOf(RatingSheet ratingSheet) {
     return ratingSheet.entries().stream()
-        .filter(entry -> entry.group().gender() == gender)
         .sorted(BY_RANK_DESC)
         .toList();
   }
 
-  private static List<MetadataItem> metadataOf(RatingSheet ratingSheet, Path targetDirectory, LocalDate eventDate,
+  private static List<MetadataItem> metadataOf(RatingSheets ratingSheets, Path targetDirectory, LocalDate eventDate,
       Path previousRatingFile, Path protocolFile, String generatedAt) {
     return List.of(
         new MetadataItem("Дата и время генерации", generatedAt),
         new MetadataItem("Соревнование", folderNameOf(targetDirectory)),
         new MetadataItem("Дата соревнования", eventDate.format(DISPLAY_DATE_FORMAT)),
-        new MetadataItem("Зачёт", ratingSheet.series().name()),
+        new MetadataItem("Зачёт", ratingSheets.series().name()),
         new MetadataItem("Файл протокола", protocolFile.getFileName().toString()),
         new MetadataItem("Файл предыдущего рейтинга",
             previousRatingFile == null ? NO_PREVIOUS_RATING : previousRatingFile.getFileName().toString()));
   }
 
-  private static void writeWorkbook(Path file, RatingSheet ratingSheet, List<MetadataItem> metadata) {
+  private static void writeWorkbook(Path file, RatingSheets ratingSheets, List<MetadataItem> metadata) {
     try (XSSFWorkbook workbook = new XSSFWorkbook();
          OutputStream out = Files.newOutputStream(file)) {
       CellStyle boldStyle = boldStyle(workbook);
       CellStyle rankStyle = rankStyle(workbook);
       for (Gender gender : Gender.values()) {
         Sheet sheet = workbook.createSheet(sheetName(gender));
-        writeRatingSheet(sheet, entriesOf(ratingSheet, gender), boldStyle, rankStyle);
+        writeRatingSheet(sheet, sortedEntriesOf(ratingSheets.sheetOf(gender)), boldStyle, rankStyle);
       }
       writeMetadata(workbook.createSheet(METADATA_SHEET_NAME), metadata, boldStyle);
       workbook.write(out);

@@ -18,6 +18,7 @@ import ru.fsork.dto.ParticipantResult;
 import ru.fsork.dto.ParticipantStatus;
 import ru.fsork.dto.RatingSeries;
 import ru.fsork.dto.RatingSheet;
+import ru.fsork.dto.RatingSheets;
 import ru.fsork.dto.StartType;
 
 class ProtocolParserServiceTest {
@@ -25,7 +26,7 @@ class ProtocolParserServiceTest {
   private static final String ONEGO_SPRING_PROTOCOL = "FOREST/2026/20260502_Онежская_весна_классика/20260502 Онежская весна классика.pdf";
   private static final String MISSING_PROTOCOL = "FOREST/2026/20260101_Несуществующий_турнир/20260101 Несуществующий турнир.pdf";
 
-  private static final RatingSheet EMPTY_SHEET = new RatingSheet(RatingSeries.FOREST, List.of());
+  private static final RatingSheets EMPTY_SHEET = RatingSheets.of(RatingSeries.FOREST, List.of());
 
   private final ProtocolParserService service = new ProtocolParserService();
 

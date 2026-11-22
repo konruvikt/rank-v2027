@@ -13,6 +13,7 @@ import ru.fsork.dto.GroupResults;
 import ru.fsork.dto.ParticipantResult;
 import ru.fsork.dto.ParticipantStatus;
 import ru.fsork.dto.RatingEntry;
+import ru.fsork.dto.Gender;
 import ru.fsork.dto.RatingSeries;
 import ru.fsork.dto.RatingSheet;
 
@@ -105,7 +106,7 @@ class ParticipantRankCalculatorTest {
   @Test
   void comparativeRankIsTakenFromCompetitionRankCalculator() {
     GroupResults group = group(AgeGroup.M18, List.of(finished("p1", 1, 600)));
-    RatingSheet sheet = new RatingSheet(RatingSeries.FOREST, List.of(
+    RatingSheet sheet = new RatingSheet(RatingSeries.FOREST, Gender.MALE, List.of(
         new RatingEntry("p1", "Имя", "Фамилия", 2000, "Лидер", AgeGroup.M18, new BigDecimal("42"))));
 
     List<RatingEntry> result = calculator.calculate(group, sheet, SEPARATE_START_K);
@@ -159,7 +160,7 @@ class ParticipantRankCalculatorTest {
   }
 
   private static RatingSheet sheet() {
-    return new RatingSheet(RatingSeries.FOREST, List.of());
+    return new RatingSheet(RatingSeries.FOREST, Gender.MALE, List.of());
   }
 
   private static ParticipantResult finished(String id, int place, int seconds) {

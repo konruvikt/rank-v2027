@@ -6,11 +6,11 @@ import java.util.Set;
 import java.util.logging.Logger;
 import ru.fsork.dto.Gender;
 import ru.fsork.dto.RatingEntry;
-import ru.fsork.dto.RatingSheet;
+import ru.fsork.dto.RatingSheets;
 
 /**
  * Сопоставление участника протокола с участником текущего рейтинга.
- * Пол участвует в каждом поиске. Поиск идёт по этапам, первый найденный результат выигрывает:
+ * Пол выбирает лист рейтинга, поэтому в поиске участвуют только записи того же пола. Поиск идёт по этапам, первый найденный результат выигрывает:
  * <ol>
  *   <li>пол, фамилия, имя, год рождения (команда не учитывается);</li>
  *   <li>пол и три параметра из фамилии, имени, года рождения и команды; на этом этапе пропускается один из них.</li>
@@ -34,16 +34,17 @@ class ParticipantIdMapper {
    * @param firstName   имя из протокола, может быть пустым
    * @param birthYear   год рождения, может быть null, если в протоколе его нет
    * @param team        команда из протокола, пустая строка, если её нет
-   * @param gender      пол участника
-   * @param ratingSheet лист текущего рейтинга того же зачёта
+   * @param gender      пол участника, по нему выбирается лист рейтинга
+   * @param ratingSheets рейтинг того же зачёта
    * @return id найденного участника, или null, если участник не найден или найдено несколько записей
    */
   String findParticipantId(String lastName, String firstName, Integer birthYear, String team, Gender gender,
-      RatingSheet ratingSheet) {
-    Objects.requireNonNull(ratingSheet, "Лист рейтинга не указан");
+      RatingSheets ratingSheets) {
+    Objects.requireNonNull(ratingSheets, "Рейтинг зачёта не указан");
     Query query = new Query(lastName, firstName, birthYear, team, gender);
+    List<RatingEntry> sheetEntries = ratingSheets.sheetOf(gender).entries();
     for (Set<Criterion> criteria : SEARCH_STAGES) {
-      List<RatingEntry> found = ratingSheet.entries().stream()
+      List<RatingEntry> found = sheetEntries.stream()
           .filter(entry -> query.matches(entry, criteria))
           .toList();
       if (found.size() == 1) {
@@ -80,8 +81,7 @@ class ParticipantIdMapper {
   private record Query(String lastName, String firstName, Integer birthYear, String team, Gender gender) {
 
     boolean matches(RatingEntry entry, Set<Criterion> criteria) {
-      return entry.group().gender() == gender
-          && (!criteria.contains(Criterion.LAST_NAME) || equalsIgnoreCase(entry.lastName(), lastName))
+      return (!criteria.contains(Criterion.LAST_NAME) || equalsIgnoreCase(entry.lastName(), lastName))
           && (!criteria.contains(Criterion.FIRST_NAME) || equalsIgnoreCase(entry.firstName(), firstName))
           && (!criteria.contains(Criterion.BIRTH_YEAR) || Objects.equals(entry.birthYear(), birthYear))
           && (!criteria.contains(Criterion.TEAM) || equalsIgnoreCase(entry.team(), team));
