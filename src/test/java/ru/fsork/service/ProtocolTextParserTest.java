@@ -19,6 +19,7 @@ import ru.fsork.dto.RatingSheets;
 class ProtocolTextParserTest {
 
   private static final String FILE_NAME = "test.pdf";
+  private static final int COMPETITION_YEAR = 2026;
   private static final RatingSheets EMPTY_SHEET = RatingSheets.of(RatingSeries.FOREST, List.of());
 
   private final ProtocolTextParser parser = new ProtocolTextParser();
@@ -34,13 +35,47 @@ class ProtocolTextParserTest {
         12 Макарова Ксения 2018 Istoc 830 н/с
         """;
 
-    List<GroupResults> groups = parser.parse(FILE_NAME, text, EMPTY_SHEET);
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET);
 
     assertEquals(1, groups.size());
     assertEquals(AgeGroup.W10, groups.get(0).group());
     assertEquals(2, groups.get(0).participants().size());
     assertNull(groups.get(0).participants().get(0).participantId());
     assertEquals(ParticipantStatus.DID_NOT_START, groups.get(0).participants().get(1).status());
+  }
+
+  // Результат дольше трёх часов игнорируется: «Медленный» с 03:00:01 (на 1 с больше границы) пропускается,
+  // «Быстрый» с 00:15:30 остаётся. Итого в группе М18 один участник.
+  @Test
+  void resultOverThreeHoursIsIgnored() {
+    String text = """
+        М18
+        п/п Фамилия, Имя Г.р Разр. Команда Номер Результат Место Отст. Очки
+        1 Медленный Пётр 2010 Лидер 835 03:00:01 1 40
+        2 Быстрый Иван 2010 Лидер 836 00:15:30 2 39
+        """;
+
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET);
+
+    assertEquals(1, groups.get(0).participants().size());
+    assertEquals("Быстрый", groups.get(0).participants().get(0).lastName());
+  }
+
+  // Год рождения не соответствует группе: М10 в 2026 — 2026 − 10 = 2016, допустим 2016 и младше.
+  // Участник 2015 г.р. (уже 11 лет) игнорируется, участник 2016 г.р. остаётся.
+  @Test
+  void participantWithBirthYearOutsideGroupIsIgnored() {
+    String text = """
+        М10
+        п/п Фамилия, Имя Г.р Разр. Команда Номер Результат Место Отст. Очки
+        1 Старшый Олег 2015 Лидер 101 00:20:00 1 40
+        2 Младший Коля 2016 Лидер 102 00:21:00 2 39
+        """;
+
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET);
+
+    assertEquals(1, groups.get(0).participants().size());
+    assertEquals("Младший", groups.get(0).participants().get(0).lastName());
   }
 
   // Резервная строка «13 РЕРЕЗВ 733 н/с» — не участник соревнования, в состав группы не попадает.
@@ -54,7 +89,7 @@ class ProtocolTextParserTest {
         13 РЕРЕЗВ 733 н/с
         """;
 
-    List<GroupResults> groups = parser.parse(FILE_NAME, text, EMPTY_SHEET);
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET);
 
     assertEquals(1, groups.get(0).participants().size());
     assertEquals("Вангонен", groups.get(0).participants().get(0).lastName());
@@ -65,12 +100,14 @@ class ProtocolTextParserTest {
   void genderLetterDefinesMaleOrFemaleAgeGroupInProtocolOrder() {
     String text = """
         Ж14
+        п/п Фамилия, Имя Г.р Разр. Команда Номер Результат Место Отст. Очки
         1 Коробейникова Алёна 2012 1р Istoc 510 00:34:15 1 40
         М12RT
+        п/п Фамилия, Имя Г.р Разр. Команда Номер Результат Место Отст. Очки
         1 Гарамов Александр 2015 3р Лидер 715 00:16:47 1 40
         """;
 
-    List<GroupResults> groups = parser.parse(FILE_NAME, text, EMPTY_SHEET);
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET);
 
     assertEquals(List.of(AgeGroup.W14, AgeGroup.M12), groups.stream().map(GroupResults::group).toList());
   }
@@ -90,7 +127,7 @@ class ProtocolTextParserTest {
         3 Каменщиков Марк 2011 1р ППКУ 347 00:51:07 3 +16:49 35
         """;
 
-    List<GroupResults> groups = parser.parse(FILE_NAME, text, EMPTY_SHEET);
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET);
 
     assertEquals(1, groups.size());
     assertEquals(3, groups.get(0).participants().size());
@@ -103,11 +140,12 @@ class ProtocolTextParserTest {
         Онежская весна 2026 - Кросс - классика (0830021811Я) -
         02.05.2026
         Данный протокол не является официальным документом
+        п/п Фамилия, Имя Г.р Разр. Команда Номер Результат Место Отст. Очки
         Ж10RR
         1 Вангонен Полина 2016 1ю Лидер 835 00:15:30 1 40
         """;
 
-    List<GroupResults> groups = parser.parse(FILE_NAME, text, EMPTY_SHEET);
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET);
 
     assertEquals(1, groups.size());
     assertEquals(AgeGroup.W10, groups.get(0).group());
@@ -123,7 +161,7 @@ class ProtocolTextParserTest {
         1 Гришман Денис 1981 мс Лидер 117 00:35:35 1 40
         """;
 
-    List<GroupResults> groups = parser.parse(FILE_NAME, text, EMPTY_SHEET);
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET);
 
     assertEquals(2, groups.size());
     assertEquals(AgeGroup.M20, groups.get(0).group());
@@ -146,7 +184,7 @@ class ProtocolTextParserTest {
         SFR event centre. Copyright (C) Sportservice Ltd. 2007 - 2026
         """;
 
-    List<GroupResults> groups = parser.parse(FILE_NAME, text, EMPTY_SHEET);
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET);
 
     assertEquals(1, groups.size());
     assertEquals(AgeGroup.W14, groups.get(0).group());
@@ -159,12 +197,13 @@ class ProtocolTextParserTest {
   void latinOpenGroupAndItsRowsAreSkipped() {
     String text = """
         Ж14
+        п/п Фамилия, Имя Г.р Разр. Команда Номер Результат Место Отст. Очки
         1 Коробейникова Алёна 2012 1р Istoc 510 00:34:15 1 40
         OPEN
         1 Петров Иван 2005 Лидер 101 00:20:00 1
         """;
 
-    List<GroupResults> groups = parser.parse(FILE_NAME, text, EMPTY_SHEET);
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET);
 
     assertEquals(1, groups.size());
     assertEquals(AgeGroup.W14, groups.get(0).group());
@@ -176,12 +215,14 @@ class ProtocolTextParserTest {
   void finalGroupsAreMappedToTwentyOneAge() {
     String text = """
         Ж финал
+        п/п Фамилия, Имя Г.р Разр. Команда Номер Результат Место Отст. Очки
         1 Лахманова Татьяна 1987 мс КУЗЬМОЛОВО 207 00:39:36 1 40
         М финал
+        п/п Фамилия, Имя Г.р Разр. Команда Номер Результат Место Отст. Очки
         1 Гришман Денис 1981 мс Лидер 117 00:35:35 1 40
         """;
 
-    List<GroupResults> groups = parser.parse(FILE_NAME, text, EMPTY_SHEET);
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET);
 
     assertEquals(List.of(AgeGroup.W21, AgeGroup.M21), groups.stream().map(GroupResults::group).toList());
   }
@@ -198,25 +239,27 @@ class ProtocolTextParserTest {
         """;
 
     ProtocolException exception = assertThrows(ProtocolException.class,
-        () -> parser.parse(FILE_NAME, text, EMPTY_SHEET));
+        () -> parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET));
 
     assertTrue(exception.getMessage().contains("строка 4"), exception.getMessage());
     assertTrue(exception.getMessage().contains("Непонятная строка"), exception.getMessage());
   }
 
-  // Участник «1 Иванов Иван 2010 Лидер 835 00:15:30» указан как финишировавший, но без места (строка 2 текста).
+  // Участник «1 Иванов Иван 2010 Лидер 835 00:15:30» указан как финишировавший, но без места (строка 3 текста:
+  // строка 1 — заголовок группы, строка 2 — заголовок таблицы).
   // Причина ошибки от доменного объекта должна попасть в сообщение вместе с номером строки.
   @Test
   void invalidParticipantDataIsReportedWithLineNumberAndReason() {
     String text = """
         Ж10RR
+        п/п Фамилия, Имя Г.р Разр. Команда Номер Результат Место Отст. Очки
         1 Иванов Иван 2010 Лидер 835 00:15:30
         """;
 
     ProtocolException exception = assertThrows(ProtocolException.class,
-        () -> parser.parse(FILE_NAME, text, EMPTY_SHEET));
+        () -> parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET));
 
-    assertTrue(exception.getMessage().contains("строка 2"), exception.getMessage());
+    assertTrue(exception.getMessage().contains("строка 3"), exception.getMessage());
     assertTrue(exception.getMessage().contains("место не указано"), exception.getMessage());
   }
 
@@ -225,22 +268,77 @@ class ProtocolTextParserTest {
   void unknownAgeGroupIsReportedWithLineNumber() {
     String text = """
         Ж30
+        п/п Фамилия, Имя Г.р Разр. Команда Номер Результат Место Отст. Очки
         """;
 
     ProtocolException exception = assertThrows(ProtocolException.class,
-        () -> parser.parse(FILE_NAME, text, EMPTY_SHEET));
+        () -> parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET));
 
     assertTrue(exception.getMessage().contains("строка 1"), exception.getMessage());
     assertTrue(exception.getMessage().contains("Ж30"), exception.getMessage());
   }
 
-  // Текст без единой группы означает, что протокол не распознан. Об этом сообщаем явно.
+  // Текст без заголовка таблицы не похож ни на один известный формат: формат не определён, и это сообщаем явно.
   @Test
-  void textWithoutAnyGroupIsRejected() {
+  void textWithoutKnownTableHeaderIsRejectedAsUnknownFormat() {
     ProtocolException exception = assertThrows(ProtocolException.class,
-        () -> parser.parse(FILE_NAME, "Онежская весна 2026\n02.05.2026\n", EMPTY_SHEET));
+        () -> parser.parse(FILE_NAME, "Онежская весна 2026\n02.05.2026\n", COMPETITION_YEAR, EMPTY_SHEET));
+
+    assertTrue(exception.getMessage().contains("Не удалось определить формат протокола"), exception.getMessage());
+  }
+
+  // Заголовок таблицы есть, а групп нет: протокол распознан, но пуст — сообщаем об отсутствии групп.
+  @Test
+  void headerWithoutAnyGroupIsRejected() {
+    String text = """
+        Онежская весна 2026
+        п/п Фамилия, Имя Г.р Разр. Команда Номер Результат Место Отст. Очки
+        """;
+
+    ProtocolException exception = assertThrows(ProtocolException.class,
+        () -> parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET));
 
     assertTrue(exception.getMessage().contains("не найдено ни одной возрастной группы"), exception.getMessage());
+  }
+
+  // Протокол нового формата (дата рождения вместо года): группы «ДЕВОЧКИ (до 11 лет)» → W10, «ЖЕНЩИНЫ» → W21.
+  // Шапка страницы между группами («Золотая осень», «ПРОТОКОЛ РЕЗУЛЬТАТОВ», «Главный судья», номер страницы) пропускается.
+  // Открытый класс «OPEN 26 кп» со строками, где есть колонки баллов, в результат не попадает.
+  // Итого: W10 — 2 участника («1 Иванова» финишировала, «2 Ежкова» — н/с), W21 — 1 участник.
+  // Год рождения «30.03.2017» даёт 2017 у Ивановой.
+  @Test
+  void birthDateProtocolIsParsedWithPageHeadersAndOpenClassSkipped() {
+    String text = """
+        Управление физической культуры, спорта и молодежной политики
+        Золотая осень - 2025
+        ПРОТОКОЛ РЕЗУЛЬТАТОВ
+        Кросс - классика - общий старт (0830031811Я) Сулажгора, 27.09.2026
+        OPEN 26 кп
+        п/п Фамилия, Имя, Отчество Дата рожд. Разр. Команда Номер Баллы Штраф Итог Результат Место
+        1 Тойвонен Евгений Александрович 06.08.2018 3ю Лидер 266 8 8 00:46:42 1
+        SFR event centre Copyright(C) Sportservice Ltd.          www.sportsystem.ru
+        1
+        Главный судья _______________ Михалко И.А. (СС1К) Главный секретарь _______________ Петухов А.Л. (СС1К)
+        Управление физической культуры, спорта и молодежной политики
+        Золотая осень - 2025
+        ПРОТОКОЛ РЕЗУЛЬТАТОВ
+        ДЕВОЧКИ (до 11 лет) 8 кп 1,400 км
+        п/п Фамилия, Имя, Отчество Дата рожд. Разр. Команда Номер Результат Место
+        1 Иванова Василиса Алексеевна 30.03.2017 1ю Лидер 578 00:19:08 1
+        2 Ежкова Олеся Германовна 02.04.2016 3ю Лидер 711 н/с
+        Квалификационный уровень соревнований: 2
+        2ю - 108% - 00:09:06    3р - 121% - 00:30:56
+        ЖЕНЩИНЫ 16 кп 4,600 км
+        п/п Фамилия, Имя, Отчество Дата рожд. Разр. Команда Номер Результат Место
+        1 Лахманова Татьяна Ивановна 1987 мс КУЗЬМОЛОВО 207 00:39:36 1
+        """;
+
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET);
+
+    assertEquals(List.of(AgeGroup.W10, AgeGroup.W21), groups.stream().map(GroupResults::group).toList());
+    assertEquals(2, groups.get(0).participants().size());
+    assertEquals(1, groups.get(1).participants().size());
+    assertEquals(2017, groups.get(0).participants().get(0).birthYear());
   }
 
   // Пол берётся из заголовка группы «М18» (мужчина). Участник «Иванов Иван 2010» есть в листе как «Иванов Иван 2010, M16»:
@@ -255,7 +353,7 @@ class ProtocolTextParserTest {
     RatingSheets sheet = RatingSheets.of(RatingSeries.FOREST, List.of(
         new RatingEntry("m-a", "Иван", "Иванов", 2010, "Лидер", AgeGroup.M16, new BigDecimal("100"))));
 
-    List<GroupResults> groups = parser.parse(FILE_NAME, text, sheet);
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, sheet);
 
     assertEquals("m-a", groups.get(0).participants().get(0).participantId());
   }}

@@ -1,14 +1,12 @@
 package ru.fsork.service;
 
-import java.time.Duration;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import ru.fsork.dto.ParticipantResult;
-import ru.fsork.dto.ParticipantStatus;
 
 /**
- * Разбор строки таблицы участников протокола.
+ * Разбор строки таблицы участников протокола с годом рождения (формат {@link BirthYearProtocolFormat}).
  * Пример строки: «2 Вангонен Полина 2016 1ю Лидер 835 00:15:30 1 40».
  */
 class ParticipantLineParser {
@@ -47,16 +45,8 @@ class ParticipantLineParser {
     if (!matcher.matches()) {
       return Optional.empty();
     }
-    ParticipantStatus status = statusOf(matcher);
-    return Optional.of(new ParticipantResult(
-        null,
-        firstNameOf(matcher),
-        matcher.group("lastName"),
-        birthYearOf(matcher),
-        teamOf(matcher),
-        status,
-        placeOf(matcher),
-        status == ParticipantStatus.FINISHED ? timeOf(matcher) : null));
+    return Optional.of(ResultColumns.participantOf(matcher, firstNameOf(matcher), matcher.group("lastName"),
+        birthYearOf(matcher), teamOf(matcher)));
   }
 
   // Год рождения — ровно четыре цифры; другой числовой токен считается испорченным и не сохраняется.
@@ -70,29 +60,8 @@ class ParticipantLineParser {
     return team == null ? "" : team;
   }
 
-  private static ParticipantStatus statusOf(Matcher matcher) {
-    if (matcher.group("time") != null) {
-      return ParticipantStatus.FINISHED;
-    }
-    if (matcher.group("notStarted") != null) {
-      return ParticipantStatus.DID_NOT_START;
-    }
-    return ParticipantStatus.DNF;
-  }
-
   private static String firstNameOf(Matcher matcher) {
     String firstName = matcher.group("firstName");
     return firstName == null ? "" : firstName;
-  }
-
-  private static Integer placeOf(Matcher matcher) {
-    String place = matcher.group("place");
-    return place == null ? null : Integer.valueOf(place);
-  }
-
-  private static Duration timeOf(Matcher matcher) {
-    return Duration.ofHours(Integer.parseInt(matcher.group("hours")))
-        .plusMinutes(Integer.parseInt(matcher.group("minutes")))
-        .plusSeconds(Integer.parseInt(matcher.group("seconds")));
   }
 }
