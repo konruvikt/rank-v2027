@@ -5,8 +5,10 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import ru.fsork.dto.AgeGroup;
+import ru.fsork.dto.Gender;
 import ru.fsork.dto.GroupResults;
 import ru.fsork.dto.ParticipantResult;
+import ru.fsork.dto.RatingSheet;
 
 /**
  * Разбор текста протокола на возрастные группы и строки участников.
@@ -40,14 +42,15 @@ class ProtocolTextParser {
   /**
    * Разбирает текст протокола.
    * Строки до первой группы (название, дата, предупреждение) пропускаются.
-   * После разбора каждому участнику присваивается id из рейтинга, если его удалось сопоставить.
+   * После разбора каждому участнику присваивается id из листа рейтинга, если его удалось сопоставить.
    *
-   * @param fileName имя файла, нужно только для сообщений об ошибках
-   * @param text     текст протокола, полученный из PDF
+   * @param fileName    имя файла, нужно только для сообщений об ошибках
+   * @param text        текст протокола, полученный из PDF
+   * @param ratingSheet лист текущего рейтинга того же зачёта, по нему сопоставляются id
    * @return группы в порядке следования в протоколе; открытый класс исключён
    * @throws ProtocolException если строка не распознана или в протоколе нет ни одной группы
    */
-  List<GroupResults> parse(String fileName, String text) {
+  List<GroupResults> parse(String fileName, String text, RatingSheet ratingSheet) {
     List<Section> sections = new ArrayList<>();
     Section current = null;
     String[] lines = text.split("\\R");
@@ -77,15 +80,14 @@ class ProtocolTextParser {
     return sections.stream()
         .filter(section -> !section.isOpenClass())
         .map(section -> new GroupResults(section.ageGroup(), section.participants().stream()
-            .map(this::withMappedParticipantId)
+            .map(result -> withMappedParticipantId(result, section.ageGroup().gender(), ratingSheet))
             .toList()))
         .toList();
   }
 
-  private ParticipantResult withMappedParticipantId(ParticipantResult result) {
-    String participantId = participantIdMapper
-        .findParticipantId(result.lastName(), result.firstName(), result.birthYear())
-        .orElse(null);
+  private ParticipantResult withMappedParticipantId(ParticipantResult result, Gender gender, RatingSheet ratingSheet) {
+    String participantId = participantIdMapper.findParticipantId(
+        result.lastName(), result.firstName(), result.birthYear(), result.team(), gender, ratingSheet);
     return result.withParticipantId(participantId);
   }
 

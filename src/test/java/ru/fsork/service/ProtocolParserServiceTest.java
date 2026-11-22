@@ -17,12 +17,15 @@ import ru.fsork.dto.GroupResults;
 import ru.fsork.dto.ParticipantResult;
 import ru.fsork.dto.ParticipantStatus;
 import ru.fsork.dto.RatingSeries;
+import ru.fsork.dto.RatingSheet;
 import ru.fsork.dto.StartType;
 
 class ProtocolParserServiceTest {
 
   private static final String ONEGO_SPRING_PROTOCOL = "FOREST/2026/20260502_Онежская_весна_классика/20260502 Онежская весна классика.pdf";
   private static final String MISSING_PROTOCOL = "FOREST/2026/20260101_Несуществующий_турнир/20260101 Несуществующий турнир.pdf";
+
+  private static final RatingSheet EMPTY_SHEET = new RatingSheet(RatingSeries.FOREST, List.of());
 
   private final ProtocolParserService service = new ProtocolParserService();
 
@@ -107,7 +110,7 @@ class ProtocolParserServiceTest {
   void missingFileIsReportedWithRussianMessage() {
     ProtocolException exception = assertThrows(ProtocolException.class,
         () -> service.parse(MISSING_PROTOCOL,
-            CompetitionLevel.ONEGO_SPRING, RatingSeries.FOREST, StartType.SEPARATE));
+            CompetitionLevel.ONEGO_SPRING, RatingSeries.FOREST, StartType.SEPARATE, EMPTY_SHEET));
 
     assertTrue(exception.getMessage().contains("не найден"), exception.getMessage());
     assertTrue(exception.getMessage().contains(MISSING_PROTOCOL), exception.getMessage());
@@ -118,14 +121,14 @@ class ProtocolParserServiceTest {
   void fileNameWithoutDatePrefixIsRejectedWithFormatHint() {
     ProtocolException exception = assertThrows(ProtocolException.class,
         () -> service.parse("Онежская весна.pdf",
-            CompetitionLevel.ONEGO_SPRING, RatingSeries.FOREST, StartType.SEPARATE));
+            CompetitionLevel.ONEGO_SPRING, RatingSeries.FOREST, StartType.SEPARATE, EMPTY_SHEET));
 
     assertTrue(exception.getMessage().contains("ГГГГММДД название.pdf"), exception.getMessage());
   }
 
   private CompetitionProtocol parseOnegoSpring() {
     return service.parse(ONEGO_SPRING_PROTOCOL,
-        CompetitionLevel.ONEGO_SPRING, RatingSeries.FOREST, StartType.SEPARATE);
+        CompetitionLevel.ONEGO_SPRING, RatingSeries.FOREST, StartType.SEPARATE, EMPTY_SHEET);
   }
 
   private static GroupResults findGroup(CompetitionProtocol protocol, AgeGroup ageGroup) {

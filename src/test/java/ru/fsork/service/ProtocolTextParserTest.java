@@ -5,15 +5,20 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.math.BigDecimal;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import ru.fsork.dto.AgeGroup;
 import ru.fsork.dto.GroupResults;
 import ru.fsork.dto.ParticipantStatus;
+import ru.fsork.dto.RatingEntry;
+import ru.fsork.dto.RatingSeries;
+import ru.fsork.dto.RatingSheet;
 
 class ProtocolTextParserTest {
 
   private static final String FILE_NAME = "test.pdf";
+  private static final RatingSheet EMPTY_SHEET = new RatingSheet(RatingSeries.FOREST, List.of());
 
   private final ProtocolTextParser parser = new ProtocolTextParser();
 
@@ -28,7 +33,7 @@ class ProtocolTextParserTest {
         12 Макарова Ксения 2018 Istoc 830 н/с
         """;
 
-    List<GroupResults> groups = parser.parse(FILE_NAME, text);
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, EMPTY_SHEET);
 
     assertEquals(1, groups.size());
     assertEquals(AgeGroup.W10, groups.get(0).group());
@@ -48,7 +53,7 @@ class ProtocolTextParserTest {
         13 РЕРЕЗВ 733 н/с
         """;
 
-    List<GroupResults> groups = parser.parse(FILE_NAME, text);
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, EMPTY_SHEET);
 
     assertEquals(1, groups.get(0).participants().size());
     assertEquals("Вангонен", groups.get(0).participants().get(0).lastName());
@@ -64,7 +69,7 @@ class ProtocolTextParserTest {
         1 Гарамов Александр 2015 3р Лидер 715 00:16:47 1 40
         """;
 
-    List<GroupResults> groups = parser.parse(FILE_NAME, text);
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, EMPTY_SHEET);
 
     assertEquals(List.of(AgeGroup.W14, AgeGroup.M12), groups.stream().map(GroupResults::group).toList());
   }
@@ -84,7 +89,7 @@ class ProtocolTextParserTest {
         3 Каменщиков Марк 2011 1р ППКУ 347 00:51:07 3 +16:49 35
         """;
 
-    List<GroupResults> groups = parser.parse(FILE_NAME, text);
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, EMPTY_SHEET);
 
     assertEquals(1, groups.size());
     assertEquals(3, groups.get(0).participants().size());
@@ -101,7 +106,7 @@ class ProtocolTextParserTest {
         1 Вангонен Полина 2016 1ю Лидер 835 00:15:30 1 40
         """;
 
-    List<GroupResults> groups = parser.parse(FILE_NAME, text);
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, EMPTY_SHEET);
 
     assertEquals(1, groups.size());
     assertEquals(AgeGroup.W10, groups.get(0).group());
@@ -117,7 +122,7 @@ class ProtocolTextParserTest {
         1 Гришман Денис 1981 мс Лидер 117 00:35:35 1 40
         """;
 
-    List<GroupResults> groups = parser.parse(FILE_NAME, text);
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, EMPTY_SHEET);
 
     assertEquals(2, groups.size());
     assertEquals(AgeGroup.M20, groups.get(0).group());
@@ -140,7 +145,7 @@ class ProtocolTextParserTest {
         SFR event centre. Copyright (C) Sportservice Ltd. 2007 - 2026
         """;
 
-    List<GroupResults> groups = parser.parse(FILE_NAME, text);
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, EMPTY_SHEET);
 
     assertEquals(1, groups.size());
     assertEquals(AgeGroup.W14, groups.get(0).group());
@@ -157,7 +162,7 @@ class ProtocolTextParserTest {
         1 Гришман Денис 1981 мс Лидер 117 00:35:35 1 40
         """;
 
-    List<GroupResults> groups = parser.parse(FILE_NAME, text);
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, EMPTY_SHEET);
 
     assertEquals(List.of(AgeGroup.W21, AgeGroup.M21), groups.stream().map(GroupResults::group).toList());
   }
@@ -174,7 +179,7 @@ class ProtocolTextParserTest {
         """;
 
     ProtocolException exception = assertThrows(ProtocolException.class,
-        () -> parser.parse(FILE_NAME, text));
+        () -> parser.parse(FILE_NAME, text, EMPTY_SHEET));
 
     assertTrue(exception.getMessage().contains("строка 4"), exception.getMessage());
     assertTrue(exception.getMessage().contains("Непонятная строка"), exception.getMessage());
@@ -190,7 +195,7 @@ class ProtocolTextParserTest {
         """;
 
     ProtocolException exception = assertThrows(ProtocolException.class,
-        () -> parser.parse(FILE_NAME, text));
+        () -> parser.parse(FILE_NAME, text, EMPTY_SHEET));
 
     assertTrue(exception.getMessage().contains("строка 2"), exception.getMessage());
     assertTrue(exception.getMessage().contains("место не указано"), exception.getMessage());
@@ -204,7 +209,7 @@ class ProtocolTextParserTest {
         """;
 
     ProtocolException exception = assertThrows(ProtocolException.class,
-        () -> parser.parse(FILE_NAME, text));
+        () -> parser.parse(FILE_NAME, text, EMPTY_SHEET));
 
     assertTrue(exception.getMessage().contains("строка 1"), exception.getMessage());
     assertTrue(exception.getMessage().contains("Ж30"), exception.getMessage());
@@ -214,8 +219,24 @@ class ProtocolTextParserTest {
   @Test
   void textWithoutAnyGroupIsRejected() {
     ProtocolException exception = assertThrows(ProtocolException.class,
-        () -> parser.parse(FILE_NAME, "Онежская весна 2026\n02.05.2026\n"));
+        () -> parser.parse(FILE_NAME, "Онежская весна 2026\n02.05.2026\n", EMPTY_SHEET));
 
     assertTrue(exception.getMessage().contains("не найдено ни одной возрастной группы"), exception.getMessage());
   }
-}
+
+  // Пол берётся из заголовка группы «М18» (мужчина). Участник «Иванов Иван 2010» есть в листе как «Иванов Иван 2010, M16»:
+  // поиск на первом этапе (пол, фамилия, имя, год) находит его, и в результат попадает id «m-a».
+  @Test
+  void participantIdIsMappedFromRatingSheetUsingGroupGender() {
+    String text = """
+        М18
+        п/п Фамилия, Имя Г.р Разр. Команда Номер Результат Место Отст. Очки
+        1 Иванов Иван 2010 Лидер 835 00:15:30 1 40
+        """;
+    RatingSheet sheet = new RatingSheet(RatingSeries.FOREST, List.of(
+        new RatingEntry("m-a", "Иван", "Иванов", 2010, "Лидер", AgeGroup.M16, new BigDecimal("100"))));
+
+    List<GroupResults> groups = parser.parse(FILE_NAME, text, sheet);
+
+    assertEquals("m-a", groups.get(0).participants().get(0).participantId());
+  }}

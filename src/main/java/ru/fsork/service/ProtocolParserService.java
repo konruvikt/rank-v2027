@@ -13,6 +13,7 @@ import ru.fsork.dto.CompetitionLevel;
 import ru.fsork.dto.CompetitionProtocol;
 import ru.fsork.dto.GroupResults;
 import ru.fsork.dto.RatingSeries;
+import ru.fsork.dto.RatingSheet;
 import ru.fsork.dto.StartType;
 
 /**
@@ -38,14 +39,16 @@ public class ProtocolParserService {
    *                  «FOREST/2026/20260502_Онежская_весна_классика/20260502 Онежская весна классика.pdf»
    * @param level     уровень соревнования
    * @param series    серия рейтинга
-   * @param startType тип старта
+   * @param startType   тип старта
+   * @param ratingSheet лист текущего рейтинга того же зачёта, по нему участникам присваиваются id
    * @return протокол с группами и участниками
    * @throws ProtocolException если имя файла некорректно, файл не найден или его не удалось разобрать
    */
-  public CompetitionProtocol parse(String filePath, CompetitionLevel level, RatingSeries series, StartType startType) {
+  public CompetitionProtocol parse(String filePath, CompetitionLevel level, RatingSeries series, StartType startType,
+      RatingSheet ratingSheet) {
     Competition competition = competitionOf(filePath, level, series, startType);
     String text = readText(filePath);
-    List<GroupResults> groups = textParser.parse(filePath, text);
+    List<GroupResults> groups = textParser.parse(filePath, text, ratingSheet);
     return new CompetitionProtocol(competition, groups);
   }
 
