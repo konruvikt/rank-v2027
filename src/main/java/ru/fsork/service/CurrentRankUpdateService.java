@@ -1,9 +1,9 @@
 package ru.fsork.service;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -17,70 +17,94 @@ import ru.fsork.dto.RatingSheet;
 import ru.fsork.dto.RatingSheets;
 
 /**
- * Обновление текущего ранга (ТР) по результатам зачётного старта.
+ * Обновление текущего ранга (ТР) по результатам старта.
+ * <p>
+ * Ri участника в старте — ранг соревнования по старой формуле (см. {@link ParticipantRankCalculator}).
+ * ТР — среднее лучших значений Ri × коэффициент по окну последних стартов (см. {@link RatingWindowCalculator}).
+ * Участник, не стартовавший в протоколе, получает Ri = 0 для этого старта.
+ * ТР каждого листа затем нормируется: ТР лидера = 100 (см. {@link RatingNormalizer}).
  */
 public class CurrentRankUpdateService {
 
-  private static final int RANK_SCALE = 2;
-  private static final BigDecimal NEW_PARTICIPANT_RANK = BigDecimal.ZERO;
+  private static final BigDecimal NO_COMPETITION_RANK = new BigDecimal("0.00");
 
-  private final BigDecimal newStartWeight = RatingConfig.newStartWeight();
+  private final RatingWindowCalculator windowCalculator;
+  private final RatingNormalizer normalizer = new RatingNormalizer();
   private final ParticipantRankCalculator participantRankCalculator = new ParticipantRankCalculator();
-  private final SkipOrDnfPenaltyCalculator skipOrDnfPenaltyCalculator = new SkipOrDnfPenaltyCalculator();
-  private final RatingNormalizer ratingNormalizer = new RatingNormalizer();
   private final AgeGroupValidator ageGroupValidator = new AgeGroupValidator();
+
+  public CurrentRankUpdateService() {
+    this(RatingWindowCalculator.fromConfig());
+  }
+
+  CurrentRankUpdateService(RatingWindowCalculator windowCalculator) {
+    this.windowCalculator = Objects.requireNonNull(windowCalculator, "Расчёт окна стартов не указан");
+  }
 
   /**
    * Рассчитывает новый ранг зачёта по результатам старта. Каждый пол обновляется отдельно.
-   * Финишировавшие участники получают ТР_нов = (1 − α) × ТР_стар + α × Ri, где Ri рассчитывается по группам протокола.
-   * Участники листа без результата (не стартовавшие, снятые, отсутствующие в протоколе) получают штраф ТР_нов = ТР_стар × (1 − β).
-   * Участники, впервые финишировавшие, считаются с ТР_стар = 0.
-   * Затем ТР каждого пола нормализуется так, чтобы лидер этого пола имел 100 баллов.
    *
-   * @param protocol    протокол прошедшего старта
-   * @param ratingSheets текущий ранг того же зачёта
-   * @return новый ранг зачёта; участников не меньше, чем в исходном листе каждого пола
+   * @param protocol       протокол текущего старта
+   * @param previousRating ранг, рассчитанный по предыдущему старту (его ТР — ТР для сравнения с Ri)
+   * @param history        ранги предыдущих стартов от старого к новому, без текущего
+   * @return новый ранг зачёта; Ri каждого участника записывается вместе с ТР
    */
-  public RatingSheets update(CompetitionProtocol protocol, RatingSheets ratingSheets) {
+  public RatingSheets update(CompetitionProtocol protocol, RatingSheets previousRating, List<RatingSheets> history) {
     Objects.requireNonNull(protocol, "Протокол соревнования не указан");
-    Objects.requireNonNull(ratingSheets, "Ранг зачёта не указан");
-    if (protocol.competition().series() != ratingSheets.series()) {
+    Objects.requireNonNull(previousRating, "Ранг зачёта не указан");
+    Objects.requireNonNull(history, "История стартов не указана");
+    if (protocol.competition().series() != previousRating.series()) {
       throw new IllegalArgumentException("Зачёт протокола не совпадает с зачётом листа ранга");
     }
     return new RatingSheets(
-        updateSheet(protocol, ratingSheets.male()),
-        updateSheet(protocol, ratingSheets.female()));
+        updateSheet(protocol, previousRating.male(), history),
+        updateSheet(protocol, previousRating.female(), history));
   }
 
-  private RatingSheet updateSheet(CompetitionProtocol protocol, RatingSheet ratingSheet) {
-    List<GroupResults> groups = protocol.groupResults().stream()
-        .filter(group -> group.group().gender() == ratingSheet.gender())
+  private RatingSheet updateSheet(CompetitionProtocol protocol, RatingSheet previousSheet, List<RatingSheets> history) {
+    Map<String, RatingEntry> comparativeEntries = comparativeEntriesOf(protocol, previousSheet);
+    List<RatingSheet> historySheets = history.stream()
+        .map(rating -> rating.sheetOf(previousSheet.gender()))
         .toList();
-    Map<String, RatingEntry> comparativeEntries = comparativeEntriesOf(groups, protocol, ratingSheet);
-    Set<String> ratedIds = ratingSheet.entries().stream()
+    Set<String> previousIds = previousSheet.entries().stream()
         .map(RatingEntry::participantId)
         .collect(Collectors.toSet());
+    Set<String> participantIds = new LinkedHashSet<>(previousIds);
+    participantIds.addAll(comparativeEntries.keySet());
+    List<Map<String, BigDecimal>> starts = startsNewestFirst(comparativeEntries, historySheets);
+    Map<String, BigDecimal> ratings = windowCalculator.ratingsOf(participantIds, starts);
     int competitionYear = protocol.competition().date().getYear();
     List<RatingEntry> updated = new ArrayList<>();
-    for (RatingEntry entry : ratingSheet.entries()) {
-      updated.add(updatedEntry(entry, comparativeEntries, ratingSheet, competitionYear));
+    for (RatingEntry entry : previousSheet.entries()) {
+      updated.add(entryWithProtocolData(entry, comparativeEntries.get(entry.participantId()), competitionYear));
     }
     comparativeEntries.values().stream()
-        .filter(entry -> !ratedIds.contains(entry.participantId()))
-        .map(this::newParticipantEntry)
+        .filter(entry -> !previousIds.contains(entry.participantId()))
         .forEach(updated::add);
-    return new RatingSheet(ratingSheet.series(), ratingSheet.gender(), ratingNormalizer.normalize(updated));
+    List<RatingEntry> withRatings = updated.stream()
+        .map(entry -> entry
+            .withCurrentRank(ratings.get(entry.participantId()))
+            .withRawCurrentRank(ratings.get(entry.participantId()))
+            .withCompetitionRank(competitionRankOf(entry.participantId(), comparativeEntries))
+            .withPreviousWindowRanks(windowCalculator.windowRanksOf(entry.participantId(), starts).stream()
+                .skip(1)
+                .toList()))
+        .toList();
+    return new RatingSheet(previousSheet.series(), previousSheet.gender(), normalizer.normalize(withRatings));
   }
 
   /**
-   * Ri для всех финишировавших участников протокола, по участнику.
+   * Ri финишировавших участников протокола по id. Участник, указанный дважды, — ошибка протокола.
    */
-  private Map<String, RatingEntry> comparativeEntriesOf(
-      List<GroupResults> groups, CompetitionProtocol protocol, RatingSheet ratingSheet) {
+  private Map<String, RatingEntry> comparativeEntriesOf(CompetitionProtocol protocol, RatingSheet previousSheet) {
     BigDecimal k = protocol.competition().startType().coefficient();
+    BigDecimal statusCoefficient = protocol.competition().level().statusCoefficient();
     Map<String, RatingEntry> result = new LinkedHashMap<>();
-    for (GroupResults group : groups) {
-      for (RatingEntry entry : participantRankCalculator.calculate(group, ratingSheet, k)) {
+    for (GroupResults group : protocol.groupResults()) {
+      if (group.group().gender() != previousSheet.gender()) {
+        continue;
+      }
+      for (RatingEntry entry : participantRankCalculator.calculate(group, previousSheet, k, statusCoefficient)) {
         if (result.putIfAbsent(entry.participantId(), entry) != null) {
           throw new IllegalArgumentException(
               "Участник " + entry.lastName() + " " + entry.firstName() + " указан в протоколе более одного раза");
@@ -90,27 +114,40 @@ public class CurrentRankUpdateService {
     return result;
   }
 
-  private RatingEntry updatedEntry(
-      RatingEntry entry, Map<String, RatingEntry> comparativeEntries, RatingSheet ratingSheet, int competitionYear) {
-    RatingEntry comparative = comparativeEntries.get(entry.participantId());
+  /**
+   * Ri по всем стартам окна: сначала текущий старт, затем предыдущие от самого свежего к самому старому.
+   */
+  private static List<Map<String, BigDecimal>> startsNewestFirst(
+      Map<String, RatingEntry> comparativeEntries, List<RatingSheet> historySheets) {
+    List<Map<String, BigDecimal>> starts = new ArrayList<>();
+    starts.add(comparativeEntries.values().stream()
+        .collect(Collectors.toMap(RatingEntry::participantId, RatingEntry::currentRank)));
+    for (int index = historySheets.size() - 1; index >= 0; index--) {
+      starts.add(competitionRanksOf(historySheets.get(index)));
+    }
+    return starts;
+  }
+
+  private static Map<String, BigDecimal> competitionRanksOf(RatingSheet sheet) {
+    return sheet.entries().stream()
+        .collect(Collectors.toMap(RatingEntry::participantId,
+            entry -> Objects.requireNonNullElse(entry.competitionRank(), NO_COMPETITION_RANK),
+            (first, second) -> first));
+  }
+
+  private static BigDecimal competitionRankOf(String participantId, Map<String, RatingEntry> comparativeEntries) {
+    RatingEntry comparative = comparativeEntries.get(participantId);
+    return comparative == null ? NO_COMPETITION_RANK : comparative.currentRank();
+  }
+
+  private RatingEntry entryWithProtocolData(RatingEntry entry, RatingEntry comparative, int competitionYear) {
     if (comparative == null) {
-      return entry.withCurrentRank(skipOrDnfPenaltyCalculator.calculate(entry.participantId(), ratingSheet));
+      return entry;
     }
     if (comparative.group() != entry.group()) {
       ageGroupValidator.validate(entry.lastName() + " " + entry.firstName(), comparative.group(),
           entry.birthYear(), competitionYear);
     }
-    return entry.withProtocolData(comparative)
-        .withCurrentRank(weightedRank(entry.currentRank(), comparative.currentRank()));
-  }
-
-  private BigDecimal weightedRank(BigDecimal previousRank, BigDecimal comparativeRank) {
-    return BigDecimal.ONE.subtract(newStartWeight).multiply(previousRank)
-        .add(newStartWeight.multiply(comparativeRank))
-        .setScale(RANK_SCALE, RoundingMode.HALF_UP);
-  }
-
-  private RatingEntry newParticipantEntry(RatingEntry comparative) {
-    return comparative.withCurrentRank(weightedRank(NEW_PARTICIPANT_RANK, comparative.currentRank()));
+    return entry.withProtocolData(comparative);
   }
 }

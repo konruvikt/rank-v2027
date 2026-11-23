@@ -58,7 +58,7 @@ public enum AgeGroup {
   }
 
   /**
-   * Ключ строки в таблице «Ранг возрастной группы» (rating.yml). Для Ж21А и М21А это «21A», для остальных групп — возраст.
+   * Ключ строки в таблице «Ранг возрастной группы» (application.yml). Для Ж21А и М21А это «21A», для остальных групп — возраст.
    */
   public String ageGroupRankKey() {
     return isSpecialTwentyOneA() ? "21A" : String.valueOf(age);

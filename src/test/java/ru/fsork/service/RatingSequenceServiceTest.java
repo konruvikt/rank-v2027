@@ -5,37 +5,28 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import java.util.logging.Handler;
-import java.util.logging.LogRecord;
-import java.util.logging.Logger;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
-import org.junit.jupiter.api.AfterEach;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import ru.fsork.dto.CompetitionLevel;
 import ru.fsork.dto.RatingEntry;
 import ru.fsork.dto.RatingSeries;
 import ru.fsork.dto.RatingSheets;
-import ru.fsork.dto.SeasonStart;
-import ru.fsork.dto.StartSettings;
-import ru.fsork.dto.StartType;
-import ru.fsork.dto.YearSequenceParams;
 
 class RatingSequenceServiceTest {
 
-  private static final String YEAR_FOLDER = "FOREST/2026";
   private static final String FIRST_START = "20260502_Первая";
   private static final String SECOND_START = "20260503_Вторая";
   private static final String FIRST_RATING = "20260502_ранг.xlsx";
   private static final String SECOND_RATING = "20260503_ранг.xlsx";
-  private static final StartSettings SETTINGS = new StartSettings(CompetitionLevel.ONEGO_SPRING, StartType.SEPARATE);
 
   // Синтетический протокол (вымышленные фамилии): Ж10 — Алексеева 1 место и Белова 2 место; М21 — Жуков 1 место.
   // Финишировали трое, поэтому в каждом ранге по три участника с уникальными id.
@@ -52,39 +43,17 @@ class RatingSequenceServiceTest {
       """;
 
   @TempDir
-  Path resources;
+  Path root;
 
+  private Path yearFolder;
   private RatingSequenceService service;
-  private final RatingExcelParserService excelParser = new RatingExcelParserService();
-  private final List<String> messages = new ArrayList<>();
-  private final Handler logCollector = new Handler() {
-    @Override
-    public void publish(LogRecord record) {
-      messages.add(record.getMessage());
-    }
-
-    @Override
-    public void flush() {
-    }
-
-    @Override
-    public void close() {
-    }
-  };
 
   @BeforeEach
-  void createTwoStartsAndCollectLogMessages() throws IOException {
+  void createTwoStartsOfYear() throws IOException {
+    yearFolder = Files.createDirectories(root.resolve("FOREST").resolve("2026"));
     createStart(FIRST_START);
     createStart(SECOND_START);
-    RatingCalculationService calculation = new RatingCalculationService(resources,
-        new ProtocolParserService(path -> SYNTHETIC_TEXT));
-    service = new RatingSequenceService(resources, calculation);
-    Logger.getLogger("ru.fsork").addHandler(logCollector);
-  }
-
-  @AfterEach
-  void stopCollectingLogMessages() {
-    Logger.getLogger("ru.fsork").removeHandler(logCollector);
+    service = new RatingSequenceService(new RatingCalculationService(new ProtocolParserService(path -> SYNTHETIC_TEXT)));
   }
 
   // Старты берутся из папок года по дате в начале имени папки, а не по порядку в файловой системе. Папка без даты
@@ -93,99 +62,101 @@ class RatingSequenceServiceTest {
   void startsAreOrderedByDateFromFolderNameAndFoldersWithoutProtocolAreSkipped() throws IOException {
     createStart("20260420_Самая_ранняя");
     createStart("Без_даты");
-    Files.createDirectories(resources.resolve(YEAR_FOLDER).resolve("20260601_Без_протокола"));
+    Files.createDirectories(yearFolder.resolve("20260601_Без_протокола"));
 
-    List<String> names = service.startsOf(params(null)).stream().map(SeasonStart::folderName).toList();
+    List<String> names = service.eventFoldersOf(yearFolder).stream()
+        .map(folder -> folder.getFileName().toString())
+        .toList();
 
     assertEquals(List.of("20260420_Самая_ранняя", FIRST_START, SECOND_START), names);
   }
 
-  // Первый старт считается без предыдущего ранга (ТР_стар = 0). Второй старт считается от ранга первого: в логе
-  // видно, что предыдущим рангом назван файл первого старта. Три участника переходят из старта в старт с теми же id.
+  // Первый старт считается без предыдущего ранга. Второй старт считается от ранга первого: в его метаданных
+  // предыдущим рангом назван файл первого старта. Три участника переходят из старта в старт с теми же id.
   @Test
-  void eachStartIsCalculatedFromRatingOfPreviousStartInChronologicalOrder() {
-    List<Path> files = service.calculate(params(null), start -> SETTINGS);
+  void eachStartIsCalculatedFromRatingOfPreviousStartInChronologicalOrder() throws IOException {
+    List<Path> files = service.calculate(yearFolder);
 
     assertEquals(List.of(
-        resources.resolve(YEAR_FOLDER).resolve(FIRST_START).resolve(FIRST_RATING),
-        resources.resolve(YEAR_FOLDER).resolve(SECOND_START).resolve(SECOND_RATING)), files);
-    assertTrue(messages.contains("Предыдущий ранг не указан: будет рассчитан первый ранг зачёта «Лесной»"),
-        messages.toString());
-    assertTrue(messages.contains("Читаю предыдущий ранг «" + FIRST_RATING + "»"), messages.toString());
-    Set<String> firstIds = idsOf(excelParser.parse(files.get(0), RatingSeries.FOREST));
-    Set<String> secondIds = idsOf(excelParser.parse(files.get(1), RatingSeries.FOREST));
+        yearFolder.resolve(FIRST_START).resolve(FIRST_RATING),
+        yearFolder.resolve(SECOND_START).resolve(SECOND_RATING)), files);
+    assertEquals(FIRST_RATING, metadataOf(files.get(1), "Файл предыдущего ранга"));
+    Set<String> firstIds = idsOf(new RatingExcelParserService().parse(files.get(0), RatingSeries.FOREST));
+    Set<String> secondIds = idsOf(new RatingExcelParserService().parse(files.get(1), RatingSeries.FOREST));
     assertEquals(3, firstIds.size());
     assertEquals(firstIds, secondIds);
   }
 
-  // Настройки (уровень и тип старта) запрашиваются для каждого старта по очереди, в хронологическом порядке.
-  @Test
-  void startSettingsAreRequestedForEachStartInChronologicalOrder() {
-    List<String> asked = new ArrayList<>();
-
-    service.calculate(params(null), start -> {
-      asked.add(start.folderName());
-      return SETTINGS;
-    });
-
-    assertEquals(List.of(FIRST_START, SECOND_START), asked);
-  }
-
-  // Предыдущий ранг, указанный пользователем, используется для первого старта. Путь задан относительно каталога ресурсов.
-  @Test
-  void previousRatingGivenByUserIsUsedForFirstStart() throws IOException {
-    Path previous = Files.copy(service.calculate(params(null), start -> SETTINGS).get(1),
-        resources.resolve("previous.xlsx"));
-    messages.clear();
-
-    service.calculate(params(Path.of("previous.xlsx")), start -> SETTINGS);
-
-    assertTrue(messages.contains("Читаю предыдущий ранг «" + previous.getFileName() + "»"), messages.toString());
-  }
-
-  // Года в ресурсах нет: ошибка понятна и на русском языке.
+  // Папки года нет: ошибка называет путь и сообщает по-русски.
   @Test
   void missingYearFolderIsReportedInRussian() {
-    IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-        () -> service.startsOf(new YearSequenceParams(2030, RatingSeries.FOREST, null)));
+    Path missing = root.resolve("FOREST").resolve("2030");
 
-    assertTrue(exception.getMessage().contains("за 2030 год не найдена"), exception.getMessage());
+    IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+        () -> service.calculate(missing));
+
+    assertTrue(exception.getMessage().contains("не найдена"), exception.getMessage());
   }
 
   // В папке года есть только папки без протоколов: расчёт не из чего вести, сообщаем об этом.
   @Test
   void yearWithoutProtocolsIsReportedInRussian() throws IOException {
-    Files.createDirectories(resources.resolve("FOREST").resolve("2025").resolve("20250928_Без_протокола"));
+    Path emptyYear = Files.createDirectories(root.resolve("FOREST").resolve("2030"));
+    Files.createDirectories(emptyYear.resolve("20301001_Без_протокола"));
 
     IllegalStateException exception = assertThrows(IllegalStateException.class,
-        () -> service.startsOf(new YearSequenceParams(2025, RatingSeries.FOREST, null)));
+        () -> service.calculate(emptyYear));
 
     assertTrue(exception.getMessage().contains("не найдено ни одного протокола"), exception.getMessage());
   }
 
   // В папке старта должен быть ровно один PDF-протокол: иначе непонятно, какой из них читать.
+  // Ошибка возникает до расчёта первого старта, поэтому ни один ранг не записывается.
   @Test
-  void startFolderWithSeveralProtocolsIsReportedInRussian() throws IOException {
-    Files.createFile(resources.resolve(YEAR_FOLDER).resolve(FIRST_START).resolve("второй.pdf"));
+  void startFolderWithSeveralProtocolsIsReportedBeforeAnyCalculation() throws IOException {
+    Files.createFile(yearFolder.resolve(FIRST_START).resolve("второй.pdf"));
 
     IllegalStateException exception = assertThrows(IllegalStateException.class,
-        () -> service.startsOf(params(null)));
+        () -> service.calculate(yearFolder));
 
     assertTrue(exception.getMessage().contains("должен быть один PDF-протокол"), exception.getMessage());
+    assertTrue(Files.notExists(yearFolder.resolve(FIRST_START).resolve(FIRST_RATING)));
+  }
+
+  // Год 2026 нельзя пересчитать последовательно, если в FOREST уже есть папка 2027: ни один ранг не записывается.
+  @Test
+  void yearCannotBeCalculatedWhenLaterYearExists() throws IOException {
+    Files.createDirectories(root.resolve("FOREST").resolve("2027"));
+
+    IllegalStateException exception = assertThrows(IllegalStateException.class,
+        () -> service.calculate(yearFolder));
+
+    assertTrue(exception.getMessage().contains("2027"), exception.getMessage());
+    assertTrue(Files.notExists(yearFolder.resolve(FIRST_START).resolve(FIRST_RATING)));
   }
 
   private void createStart(String folderName) throws IOException {
-    Path folder = Files.createDirectories(resources.resolve(YEAR_FOLDER).resolve(folderName));
-    Files.createFile(folder.resolve(folderName.replace('_', ' ') + ".pdf"));
-  }
-
-  private static YearSequenceParams params(Path previousRatingFile) {
-    return new YearSequenceParams(2026, RatingSeries.FOREST, previousRatingFile);
+    Path folder = Files.createDirectories(yearFolder.resolve(folderName));
+    Files.writeString(folder.resolve("event_config.txt"), "series=FOREST\nlevel=ONEGO_SPRING\nstartType=SEPARATE\n");
+    Files.writeString(folder.resolve(folderName.replace('_', ' ') + ".pdf"), "");
   }
 
   private static Set<String> idsOf(RatingSheets rating) {
-    return Stream.concat(rating.male().entries().stream(), rating.female().entries().stream())
+    return rating.entries().stream()
         .map(RatingEntry::participantId)
         .collect(Collectors.toSet());
+  }
+
+  // Значение строки «метка → значение» на листе «Метаданные» записанного файла ранга.
+  private static String metadataOf(Path file, String label) throws IOException {
+    try (InputStream input = Files.newInputStream(file); XSSFWorkbook workbook = new XSSFWorkbook(input)) {
+      Sheet sheet = workbook.getSheet("Метаданные");
+      for (Row row : sheet) {
+        if (row.getCell(0) != null && label.equals(row.getCell(0).getStringCellValue())) {
+          return row.getCell(1).getStringCellValue();
+        }
+      }
+    }
+    throw new AssertionError("В метаданных нет строки «" + label + "»");
   }
 }

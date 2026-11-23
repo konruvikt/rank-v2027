@@ -1,11 +1,16 @@
 package ru.fsork.dto;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Objects;
 
 /**
- * Строка листа текущего ранга: текущий ранг (ТР) участника.
+ * Строка листа ранга: текущий ранг (ТР) участника и ранг соревнования (Ri) в протоколе, из которого получен лист.
+ * Ri сохраняется в кэше файла ранга и используется при расчёте окна следующих стартов.
+ * Ранги предыдущих стартов окна (без текущего старта) с коэффициентами затухания только выводятся в файл.
  * Год рождения может быть null, если его не удалось распознать в протоколе.
+ * Ri может быть null для записей, прочитанных из файла ранга без колонки Ri.
+ * ТР до нормировки (лидер = 100) хранится в rawCurrentRank и выводится в файл; null, если не рассчитан.
  */
 public record RatingEntry(
     String participantId,
@@ -14,7 +19,10 @@ public record RatingEntry(
     Integer birthYear,
     String team,
     AgeGroup group,
-    BigDecimal currentRank) {
+    BigDecimal currentRank,
+    BigDecimal competitionRank,
+    List<WindowRank> previousWindowRanks,
+    BigDecimal rawCurrentRank) {
 
   public RatingEntry {
     Objects.requireNonNull(participantId, "Идентификатор участника не указан");
@@ -23,14 +31,73 @@ public record RatingEntry(
     Objects.requireNonNull(team, "Команда участника не указана");
     Objects.requireNonNull(group, "Возрастная группа не указана");
     Objects.requireNonNull(currentRank, "Текущий ранг участника не указан");
+    Objects.requireNonNull(previousWindowRanks, "Ранги предыдущих стартов участника не указаны");
+    previousWindowRanks = List.copyOf(previousWindowRanks);
     if (currentRank.signum() < 0) {
       throw new IllegalArgumentException(
           "Текущий ранг участника " + lastName + " " + firstName + " не может быть отрицательным");
     }
+    if (competitionRank != null && competitionRank.signum() < 0) {
+      throw new IllegalArgumentException(
+          "Ранг соревнования участника " + lastName + " " + firstName + " не может быть отрицательным");
+    }
+  }
+
+  public RatingEntry(
+      String participantId,
+      String firstName,
+      String lastName,
+      Integer birthYear,
+      String team,
+      AgeGroup group,
+      BigDecimal currentRank,
+      BigDecimal competitionRank,
+      List<WindowRank> previousWindowRanks) {
+    this(participantId, firstName, lastName, birthYear, team, group, currentRank, competitionRank,
+        previousWindowRanks, null);
+  }
+
+  public RatingEntry(
+      String participantId,
+      String firstName,
+      String lastName,
+      Integer birthYear,
+      String team,
+      AgeGroup group,
+      BigDecimal currentRank,
+      BigDecimal competitionRank) {
+    this(participantId, firstName, lastName, birthYear, team, group, currentRank, competitionRank, List.of());
+  }
+
+  public RatingEntry(
+      String participantId,
+      String firstName,
+      String lastName,
+      Integer birthYear,
+      String team,
+      AgeGroup group,
+      BigDecimal currentRank) {
+    this(participantId, firstName, lastName, birthYear, team, group, currentRank, null, List.of());
   }
 
   public RatingEntry withCurrentRank(BigDecimal rank) {
-    return new RatingEntry(participantId, firstName, lastName, birthYear, team, group, rank);
+    return new RatingEntry(participantId, firstName, lastName, birthYear, team, group, rank, competitionRank,
+        previousWindowRanks, rawCurrentRank);
+  }
+
+  public RatingEntry withRawCurrentRank(BigDecimal rank) {
+    return new RatingEntry(participantId, firstName, lastName, birthYear, team, group, currentRank, competitionRank,
+        previousWindowRanks, rank);
+  }
+
+  public RatingEntry withCompetitionRank(BigDecimal rank) {
+    return new RatingEntry(participantId, firstName, lastName, birthYear, team, group, currentRank, rank,
+        previousWindowRanks, rawCurrentRank);
+  }
+
+  public RatingEntry withPreviousWindowRanks(List<WindowRank> ranks) {
+    return new RatingEntry(participantId, firstName, lastName, birthYear, team, group, currentRank, competitionRank,
+        ranks, rawCurrentRank);
   }
 
   /**
@@ -47,6 +114,9 @@ public record RatingEntry(
         birthYear,
         protocolEntry.team().isBlank() ? team : protocolEntry.team(),
         protocolEntry.group(),
-        currentRank);
+        currentRank,
+        competitionRank,
+      previousWindowRanks,
+      rawCurrentRank);
   }
 }

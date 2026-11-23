@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
@@ -32,6 +33,8 @@ import ru.fsork.dto.RatingFileRequest;
 import ru.fsork.dto.RatingSeries;
 import ru.fsork.dto.RatingSheet;
 import ru.fsork.dto.RatingSheets;
+import ru.fsork.dto.WindowRank;
+import ru.fsork.dto.WindowStart;
 
 /**
  * Формирует Excel-файл ранга (.xlsx) с листами «Мужчины», «Женщины» и «Метаданные».
@@ -42,12 +45,13 @@ public class RatingExcelGeneratorService {
 
   private static final String METADATA_SHEET_NAME = "Метаданные";
   private static final String IGNORED_RESULT_LABEL = "Проигнорированный результат";
-  private static final Pattern EVENT_FOLDER_DATE = Pattern.compile("(\\d{8})_.+");
+  private static final Pattern EVENT_FOLDER_DATE = Pattern.compile("(\\d{8})(_.*)?");
   private static final DateTimeFormatter EVENT_DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd");
   private static final DateTimeFormatter DISPLAY_DATE_FORMAT = DateTimeFormatter.ofPattern("dd.MM.yyyy");
   private static final DateTimeFormatter GENERATED_AT_FORMAT = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss");
   private static final String NO_PREVIOUS_RATING = "отсутствует (первый ранг)";
   private static final int RANK_SCALE = 2;
+  private static final String WINDOW_RANK_SEPARATOR = "х";
   private static final int FROZEN_COLUMNS = 3;
   private static final int FROZEN_ROWS = 1;
   private static final Comparator<RatingEntry> BY_RANK_DESC = Comparator
@@ -97,7 +101,7 @@ public class RatingExcelGeneratorService {
     LocalDate eventDate = eventDateOf(targetDirectory);
     String generatedAt = LocalDateTime.now(clock).format(GENERATED_AT_FORMAT);
     List<MetadataItem> metadata = metadataOf(ratingSheets, targetDirectory, eventDate,
-        previousRatingFile, request.protocolFile(), generatedAt, request.ignoredResults());
+        previousRatingFile, request.protocolFile(), generatedAt, request.ignoredResults(), request.windowStarts());
     Path file = targetDirectory.resolve(fileName(eventDate));
     writeWorkbook(file, ratingSheets, previousSheets, metadata);
     return file;
@@ -141,17 +145,21 @@ public class RatingExcelGeneratorService {
   }
 
   private static List<MetadataItem> metadataOf(RatingSheets ratingSheets, Path targetDirectory, LocalDate eventDate,
-      Path previousRatingFile, Path protocolFile, String generatedAt, List<String> ignoredResults) {
+      Path previousRatingFile, Path protocolFile, String generatedAt, List<String> ignoredResults,
+      List<WindowStart> windowStarts) {
     return Stream.concat(
-            Stream.of(
-                new MetadataItem("Дата и время генерации", generatedAt),
-                new MetadataItem("Соревнование", folderNameOf(targetDirectory)),
-                new MetadataItem("Дата соревнования", eventDate.format(DISPLAY_DATE_FORMAT)),
-                new MetadataItem("Зачёт", ratingSheets.series().name()),
-                new MetadataItem("Файл протокола", protocolFile.getFileName().toString()),
-                new MetadataItem("Файл предыдущего ранга",
-                    previousRatingFile == null ? NO_PREVIOUS_RATING : previousRatingFile.getFileName().toString())),
-            ignoredResults.stream().map(message -> new MetadataItem(IGNORED_RESULT_LABEL, message)))
+            Stream.concat(
+                Stream.of(
+                    new MetadataItem("Дата и время генерации", generatedAt),
+                    new MetadataItem("Соревнование", folderNameOf(targetDirectory)),
+                    new MetadataItem("Дата соревнования", eventDate.format(DISPLAY_DATE_FORMAT)),
+                    new MetadataItem("Зачёт", ratingSheets.series().name()),
+                    new MetadataItem("Файл протокола", protocolFile.getFileName().toString()),
+                    new MetadataItem("Файл предыдущего ранга",
+                        previousRatingFile == null ? NO_PREVIOUS_RATING : previousRatingFile.getFileName().toString())),
+                ignoredResults.stream().map(message -> new MetadataItem(IGNORED_RESULT_LABEL, message))),
+            windowStarts.stream().map(start -> new MetadataItem(start.name(),
+                start.coefficient().setScale(RANK_SCALE, RoundingMode.HALF_UP).toPlainString())))
         .toList();
   }
 
@@ -223,7 +231,30 @@ public class RatingExcelGeneratorService {
     if (previous != null) {
       writeChanges(row, place, rank, previous, styles);
     }
+    Cell competitionRankCell = row.createCell(RatingColumn.COMPETITION_RANK.ordinal());
+    if (entry.competitionRank() != null) {
+      BigDecimal competitionRank = entry.competitionRank().setScale(RANK_SCALE, RoundingMode.HALF_UP);
+      competitionRankCell.setCellValue(competitionRank.doubleValue());
+    }
     setText(row, RatingColumn.PARTICIPANT_ID, entry.participantId());
+    if (!entry.previousWindowRanks().isEmpty()) {
+      setText(row, RatingColumn.WINDOW_WEIGHTED_RANKS, entry.previousWindowRanks().stream()
+          .map(RatingExcelGeneratorService::formatWindowRank)
+          .collect(Collectors.joining("; ")));
+    }
+    if (entry.rawCurrentRank() != null) {
+      BigDecimal rawRank = entry.rawCurrentRank().setScale(RANK_SCALE, RoundingMode.HALF_UP);
+      setNumber(row, RatingColumn.RAW_RANK, rawRank.doubleValue());
+    }
+  }
+
+  /**
+   * Ri и коэффициент старта в виде «Ri х k», например «99.46х0.99».
+   */
+  private static String formatWindowRank(WindowRank windowRank) {
+    return windowRank.competitionRank().setScale(RANK_SCALE, RoundingMode.HALF_UP).toPlainString()
+        + WINDOW_RANK_SEPARATOR
+        + windowRank.coefficient().setScale(RANK_SCALE, RoundingMode.HALF_UP).toPlainString();
   }
 
   private static void writeChanges(Row row, int place, BigDecimal rank, PreviousStanding previous,

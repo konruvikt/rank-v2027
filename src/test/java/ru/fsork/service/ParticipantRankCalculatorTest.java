@@ -22,6 +22,8 @@ class ParticipantRankCalculatorTest {
   private static final BigDecimal SEPARATE_START_K = new BigDecimal("0.15");
   private static final BigDecimal MASS_START_K = new BigDecimal("0.30");
 
+  private static final BigDecimal STATUS_COEFFICIENT = new BigDecimal("0.03");
+
   private final ParticipantRankCalculator calculator = new ParticipantRankCalculator();
 
   // Один финишировавший: t_сравнит = его время, S = 1, Rсор из таблицы для 12 лет = 30 → Ri = 30.
@@ -29,7 +31,7 @@ class ParticipantRankCalculatorTest {
   void singleFinisherGetsComparativeRank() {
     GroupResults group = group(AgeGroup.M12, List.of(finished("p1", 1, 600)));
 
-    List<RatingEntry> result = calculator.calculate(group, sheet(), SEPARATE_START_K);
+    List<RatingEntry> result = calculator.calculate(group, sheet(), SEPARATE_START_K, STATUS_COEFFICIENT);
 
     assertEquals(1, result.size());
     assertRank(new BigDecimal("30.00"), result.get(0));
@@ -43,7 +45,7 @@ class ParticipantRankCalculatorTest {
         ParticipantStatus.FINISHED, 1, Duration.ofSeconds(600));
     GroupResults group = group(AgeGroup.M12, List.of(finisher));
 
-    RatingEntry entry = calculator.calculate(group, sheet(), SEPARATE_START_K).get(0);
+    RatingEntry entry = calculator.calculate(group, sheet(), SEPARATE_START_K, STATUS_COEFFICIENT).get(0);
 
     assertEquals(Integer.valueOf(2010), entry.birthYear());
     assertEquals("Лидер", entry.team());
@@ -56,7 +58,7 @@ class ParticipantRankCalculatorTest {
   void placeOfParticipantReducesRankBySeparateStartCoefficient() {
     GroupResults group = group(AgeGroup.M18, List.of(finished("p1", 1, 600), finished("p2", 2, 660)));
 
-    List<RatingEntry> result = calculator.calculate(group, sheet(), SEPARATE_START_K);
+    List<RatingEntry> result = calculator.calculate(group, sheet(), SEPARATE_START_K, STATUS_COEFFICIENT);
 
     assertRank(new BigDecimal("65.00"), find(result, "p1"));
     assertRank(new BigDecimal("50.23"), find(result, "p2"));
@@ -67,7 +69,7 @@ class ParticipantRankCalculatorTest {
   void massStartUsesStrongerPlaceReduction() {
     GroupResults group = group(AgeGroup.M18, List.of(finished("p1", 1, 600), finished("p2", 2, 660)));
 
-    List<RatingEntry> result = calculator.calculate(group, sheet(), MASS_START_K);
+    List<RatingEntry> result = calculator.calculate(group, sheet(), MASS_START_K, STATUS_COEFFICIENT);
 
     assertRank(new BigDecimal("41.36"), find(result, "p2"));
   }
@@ -81,7 +83,7 @@ class ParticipantRankCalculatorTest {
     }
     GroupResults group = group(AgeGroup.M18, participants);
 
-    List<RatingEntry> result = calculator.calculate(group, sheet(), SEPARATE_START_K);
+    List<RatingEntry> result = calculator.calculate(group, sheet(), SEPARATE_START_K, STATUS_COEFFICIENT);
 
     assertRank(new BigDecimal("67.17"), find(result, "p1"));
   }
@@ -96,7 +98,7 @@ class ParticipantRankCalculatorTest {
         new ParticipantResult("dns", "Имя", "Фамилия", 2000, "Лидер", ParticipantStatus.DID_NOT_START, null, null));
     GroupResults group = group(AgeGroup.M18, participants);
 
-    List<RatingEntry> result = calculator.calculate(group, sheet(), SEPARATE_START_K);
+    List<RatingEntry> result = calculator.calculate(group, sheet(), SEPARATE_START_K, STATUS_COEFFICIENT);
 
     assertEquals(2, result.size());
     assertRank(new BigDecimal("50.23"), find(result, "p2"));
@@ -109,7 +111,7 @@ class ParticipantRankCalculatorTest {
     RatingSheet sheet = new RatingSheet(RatingSeries.FOREST, Gender.MALE, List.of(
         new RatingEntry("p1", "Имя", "Фамилия", 2000, "Лидер", AgeGroup.M18, new BigDecimal("42"))));
 
-    List<RatingEntry> result = calculator.calculate(group, sheet, SEPARATE_START_K);
+    List<RatingEntry> result = calculator.calculate(group, sheet, SEPARATE_START_K, STATUS_COEFFICIENT);
 
     assertRank(new BigDecimal("43.26"), result.get(0));
   }
@@ -119,7 +121,7 @@ class ParticipantRankCalculatorTest {
     GroupResults group = group(AgeGroup.M18, List.of(
         new ParticipantResult("dns", "Имя", "Фамилия", 2000, "Лидер", ParticipantStatus.DID_NOT_START, null, null)));
 
-    List<RatingEntry> result = calculator.calculate(group, sheet(), SEPARATE_START_K);
+    List<RatingEntry> result = calculator.calculate(group, sheet(), SEPARATE_START_K, STATUS_COEFFICIENT);
 
     assertEquals(List.of(), result);
   }
@@ -129,18 +131,18 @@ class ParticipantRankCalculatorTest {
     GroupResults group = group(AgeGroup.M18, List.of(finished("p1", 1, 600)));
 
     assertThrows(IllegalArgumentException.class,
-        () -> calculator.calculate(group, sheet(), new BigDecimal("-0.1")));
+        () -> calculator.calculate(group, sheet(), new BigDecimal("-0.1"), STATUS_COEFFICIENT));
     assertThrows(IllegalArgumentException.class,
-        () -> calculator.calculate(group, sheet(), new BigDecimal("1.5")));
+        () -> calculator.calculate(group, sheet(), new BigDecimal("1.5"), STATUS_COEFFICIENT));
   }
 
   @Test
   void nullArgumentsAreRejected() {
     GroupResults group = group(AgeGroup.M18, List.of(finished("p1", 1, 600)));
 
-    assertThrows(NullPointerException.class, () -> calculator.calculate(null, sheet(), SEPARATE_START_K));
-    assertThrows(NullPointerException.class, () -> calculator.calculate(group, null, SEPARATE_START_K));
-    assertThrows(NullPointerException.class, () -> calculator.calculate(group, sheet(), null));
+    assertThrows(NullPointerException.class, () -> calculator.calculate(null, sheet(), SEPARATE_START_K, STATUS_COEFFICIENT));
+    assertThrows(NullPointerException.class, () -> calculator.calculate(group, null, SEPARATE_START_K, STATUS_COEFFICIENT));
+    assertThrows(NullPointerException.class, () -> calculator.calculate(group, sheet(), null, STATUS_COEFFICIENT));
   }
 
   private static void assertRank(BigDecimal expected, RatingEntry entry) {

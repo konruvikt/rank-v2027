@@ -1,6 +1,7 @@
 package ru.fsork.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -75,7 +76,7 @@ class RatingExcelParserServiceTest {
         new BigDecimal("100.00"))), sheets.male().entries());
   }
 
-  // В листе нет столбца «Ранг»: ошибка на русском языке называет отсутствующий столбец и лист.
+  // В листе нет столбца «Текущий ранг»: ошибка на русском языке называет отсутствующий столбец и лист.
   @Test
   void missingRequiredColumnIsRejectedWithRussianMessageNamingColumn() throws IOException {
     List<String> withoutRank = List.of(RatingColumn.PLACE.title(), RatingColumn.PARTICIPANT_ID.title(),
@@ -86,7 +87,7 @@ class RatingExcelParserServiceTest {
     IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
         () -> service.parse(file, RatingSeries.FOREST));
 
-    assertTrue(exception.getMessage().contains("«Ранг»"), exception.getMessage());
+    assertTrue(exception.getMessage().contains("«Текущий ранг»"), exception.getMessage());
     assertTrue(exception.getMessage().contains("«Мужчины»"), exception.getMessage());
   }
 
@@ -165,6 +166,26 @@ class RatingExcelParserServiceTest {
     RatingSheets read = service.parse(eventDir.resolve("20260502_ранг.xlsx"), RatingSeries.FOREST);
 
     assertEquals(written, read);
+  }
+
+  // Ri (ранг соревнования участника) — кэш для расчёта следующих стартов: записывается отдельным столбцом и читается
+  // обратно. У участника без Ri ячейка пустая, после чтения Ri равен null.
+  @Test
+  void competitionRankIsWrittenAndReadBackAsCache() throws IOException {
+    Path eventDir = Files.createDirectories(tempDir.resolve("20260516_Второй_старт"));
+    RatingSheets written = RatingSheets.of(RatingSeries.FOREST, List.of(
+        new RatingEntry("m-1", "Иван", "Иванов", 2010, "Лидер", AgeGroup.M14, new BigDecimal("100.00"),
+            new BigDecimal("120.00")),
+        new RatingEntry("w-1", "Мария", "Смирнова", 2000, "Истоки", AgeGroup.W18, new BigDecimal("61.38"), null)));
+    new RatingExcelGeneratorService().generateRatingFile(new RatingFileRequest(written,
+        RatingSheets.of(RatingSeries.FOREST, List.of()), eventDir, null,
+        eventDir.resolve("20260516 Второй старт.pdf")));
+
+    RatingSheets read = service.parse(eventDir.resolve("20260516_ранг.xlsx"), RatingSeries.FOREST);
+
+    assertEquals(written, read);
+    assertEquals(new BigDecimal("120.00"), read.male().entries().get(0).competitionRank());
+    assertNull(read.female().entries().get(0).competitionRank());
   }
 
   private Path writeRatingFile(Path file, String seriesName, List<String> headers, List<Object[]> maleRows,

@@ -1,0 +1,3 @@
+series=FOREST
+level=ONEGO_SPRING
+startType=SEPARATE

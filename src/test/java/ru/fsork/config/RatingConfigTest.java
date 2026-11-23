@@ -9,16 +9,13 @@ import org.junit.jupiter.api.Test;
 
 class RatingConfigTest {
 
-  // Штраф β читается из rating.skip-or-dnf-penalty в rating.yml.
+  // Окно и процент лучших читаются из секций rating.window и rating.top в application.yml.
+  // Окно 10 стартов, самый старый старт окна весит 0,91 (убывание 1,00 → 0,91), зачётными считаются 50% стартов окна.
   @Test
-  void skipOrDnfPenaltyIsReadFromConfig() {
-    assertEquals(0, new BigDecimal("0.02").compareTo(RatingConfig.skipOrDnfPenalty()));
-  }
-
-  // Вес нового старта α читается из rating.new-start-weight в rating.yml (раздел 2 README: рекомендуемый диапазон 0,1–0,3).
-  @Test
-  void newStartWeightIsReadFromConfig() {
-    assertEquals(0, new BigDecimal("0.2").compareTo(RatingConfig.newStartWeight()));
+  void windowAndTopPercentAreReadFromConfig() {
+    assertEquals(10, RatingConfig.windowSize());
+    assertEquals(0, new BigDecimal("0.91").compareTo(RatingConfig.windowMinCoefficient()));
+    assertEquals(0, new BigDecimal("0.5").compareTo(RatingConfig.topPercent()));
   }
 
   // Таблица 3.1 README: 9 и больше → 5 лучших, 7–8 → 4, 5–6 → 3, 3–4 → 2, 1–2 → 1.

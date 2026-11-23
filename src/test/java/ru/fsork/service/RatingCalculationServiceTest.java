@@ -1,39 +1,37 @@
 package ru.fsork.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import java.util.logging.Handler;
-import java.util.logging.LogRecord;
-import java.util.logging.Logger;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import ru.fsork.dto.CompetitionLevel;
-import ru.fsork.dto.RatingCalculationParams;
 import ru.fsork.dto.RatingEntry;
+import ru.fsork.dto.Gender;
 import ru.fsork.dto.RatingSeries;
-import ru.fsork.dto.RatingSheet;
 import ru.fsork.dto.RatingSheets;
-import ru.fsork.dto.StartType;
 
 class RatingCalculationServiceTest {
 
-  private static final String EVENT_FOLDER = "FOREST/2026/20260502_Онежская_весна_классика";
-  private static final String PROTOCOL = EVENT_FOLDER + "/20260502 Онежская весна классика.pdf";
-  private static final String RATING_FILE_NAME = "20260502_ранг.xlsx";
+  private static final String FIRST_START = "20260502_Онежская_весна_классика";
+  private static final String SECOND_START = "20260516_Второй_старт";
+  private static final String PREVIOUS_YEAR_START = "20250928_Осенний_старт";
+  private static final String FIRST_RATING_FILE = "20260502_ранг.xlsx";
+  private static final String PREVIOUS_YEAR_RATING_FILE = "20250928_ранг.xlsx";
+  private static final int FINISHERS_IN_PROTOCOL = 5;
 
   // Синтетический протокол (вымышленные фамилии): Ж10 — Алексеева 1 место и Белова 2 место финишировали, Смирнова н/с;
   // Ж16 — Куликова финишировала; М12 — Васильев финишировал, Громов снят; М21 — Жуков финишировал.
@@ -60,140 +58,177 @@ class RatingCalculationServiceTest {
       п/п Фамилия, Имя Г.р Разр. Команда Номер Результат Место Отст. Очки
       1 Жуков Антон 2005 мс Лидер 117 00:35:35 1 40
       """;
-  private static final int FINISHERS_IN_PROTOCOL = 5;
 
   @TempDir
-  Path resources;
+  Path root;
 
-  private RatingCalculationService service;
   private final RatingExcelParserService excelParser = new RatingExcelParserService();
-  private final List<String> messages = new ArrayList<>();
-  private final Handler logCollector = new Handler() {
-    @Override
-    public void publish(LogRecord record) {
-      messages.add(record.getMessage());
-    }
+  private final RatingCalculationService service = new RatingCalculationService(
+      new ProtocolParserService(filePath -> SYNTHETIC_TEXT));
 
-    @Override
-    public void flush() {
-    }
-
-    @Override
-    public void close() {
-    }
-  };
-
-  @BeforeEach
-  void createEventFolderAndCollectLogMessages() throws IOException {
-    Files.createDirectories(resources.resolve(EVENT_FOLDER));
-    service = new RatingCalculationService(resources, new ProtocolParserService(path -> SYNTHETIC_TEXT));
-    Logger.getLogger(RatingCalculationService.class.getName()).addHandler(logCollector);
-  }
-
-  @AfterEach
-  void stopCollectingLogMessages() {
-    Logger.getLogger(RatingCalculationService.class.getName()).removeHandler(logCollector);
-  }
-
-  // Первый расчёт: предыдущего ранга нет, поэтому ТР_стар = 0 у всех. Каждый финишировавший получает ТР_нов = α × Ri,
-  // а затем ранг пола нормализуется так, что лидер имеет 100,00. Все финишировавшие попадают в файл с уникальными id.
+  // Первый старт сезона: предыдущего ранга нет, поэтому каждый финишёр имеет один старт в окне с коэффициентом 1.0,
+  // и сырой ТР = Ri × 1.0 × (1 лучший старт из 1) = Ri. Затем ТР нормируется: лидер получает 100,
+  // остальные — Ri × 100 / Ri_лидера. Ri финишёров ненулевой, id пяти участников уникальны,
+  // файл называется по дате папки старта.
   @Test
-  void firstRatingWritesEveryFinisherWithUniqueIdAndLeaderAtHundred() {
-    Path file = service.calculate(params(null));
+  void firstStartWritesRatingFileNamedByEventDateWithUniqueIds() throws IOException {
+    Path eventFolder = startFolder("FOREST", "2026", FIRST_START);
 
-    assertEquals(resources.resolve(EVENT_FOLDER).resolve(RATING_FILE_NAME), file);
+    Path file = service.calculateRating(eventFolder);
+
+    assertEquals(eventFolder.resolve(FIRST_RATING_FILE), file);
     RatingSheets rating = excelParser.parse(file, RatingSeries.FOREST);
-    assertEquals(FINISHERS_IN_PROTOCOL, rating.entries().size());
-    assertEquals(rating.entries().size(), idsOf(rating).size(), "Id участников в ранге должны быть уникальны");
-    assertLeaderAtHundred(rating.male());
-    assertLeaderAtHundred(rating.female());
+    List<RatingEntry> entries = rating.entries();
+    assertEquals(FINISHERS_IN_PROTOCOL, entries.size());
+    assertEquals(FINISHERS_IN_PROTOCOL, idsOf(rating).size(), "Id участников в ранге должны быть уникальны");
+    entries.forEach(entry -> {
+      assertNotNull(entry.competitionRank(), "Ri должен быть записан в файл: " + entry.lastName());
+      assertTrue(entry.competitionRank().signum() > 0, "Ri финишёра должен быть положительным: " + entry.lastName());
+    });
+    for (Gender gender : List.of(Gender.MALE, Gender.FEMALE)) {
+      List<RatingEntry> sheetEntries = rating.sheetOf(gender).entries();
+      BigDecimal leaderRi = sheetEntries.stream().map(RatingEntry::competitionRank).max(BigDecimal::compareTo)
+          .orElseThrow();
+      sheetEntries.forEach(entry -> {
+        BigDecimal expectedRank = entry.competitionRank().multiply(new BigDecimal("100"))
+            .divide(leaderRi, 2, RoundingMode.HALF_UP);
+        assertEquals(0, expectedRank.compareTo(entry.currentRank()),
+            "ТР после нормировки по лидеру листа: " + entry.lastName());
+      });
+    }
   }
 
-  // Второй расчёт по тому же протоколу с предыдущим рангом: участники уже известны по фамилии, имени и году рождения,
-  // поэтому их id сохраняются, а новые не появляются. Набор id совпадает с предыдущим рангом.
+  // Второй старт того же сезона берёт кэш первого старта: ТР и Ri предыдущего старта из файла 20260502_ранг.xlsx.
+  // Участники первого старта сохраняют id (распознаются по фамилии, имени и году рождения), новых id не появляется.
   @Test
-  void nextRatingKeepsIdsOfParticipantsFromPreviousRating() throws IOException {
-    Path output = service.calculate(params(null));
-    Path previous = Files.copy(output, resources.resolve("previous.xlsx"));
-    Set<String> previousIds = idsOf(excelParser.parse(previous, RatingSeries.FOREST));
+  void secondStartKeepsIdsAndReadsPreviousStartFile() throws IOException {
+    Path yearFolder = yearFolder("FOREST", "2026");
+    Path first = startFolder(yearFolder, FIRST_START);
+    service.calculateRating(first);
+    Set<String> firstIds = idsOf(excelParser.parse(first.resolve(FIRST_RATING_FILE), RatingSeries.FOREST));
+    Path second = startFolder(yearFolder, SECOND_START);
 
-    service.calculate(params(previous));
+    Path file = service.calculateRating(second);
 
-    RatingSheets current = excelParser.parse(output, RatingSeries.FOREST);
-    assertEquals(previousIds, idsOf(current));
-    assertEquals(previousIds.size(), current.entries().size());
+    assertEquals(second.resolve("20260516_ранг.xlsx"), file);
+    RatingSheets rating = excelParser.parse(file, RatingSeries.FOREST);
+    assertEquals(firstIds, idsOf(rating));
+    assertEquals(FIRST_RATING_FILE, metadataOf(file, "Файл предыдущего ранга"));
   }
 
-  // Путь к предыдущему рангу задаётся относительно каталога ресурсов (как и путь к протоколу), здесь — подпапка previous-ratings.
-  // Все участники уже есть в предыдущем ранге, поэтому новых участников 0.
+  // Изначальный ранг 2025 года — виртуальный старт перед первым стартом 2026: в метаданных файла 2026 указан его файл.
   @Test
-  void previousRatingPathIsRelativeToResourcesDirectory() throws IOException {
-    Path output = service.calculate(params(null));
-    Path folder = Files.createDirectories(resources.resolve("previous-ratings"));
-    Files.copy(output, folder.resolve("previous.xlsx"), StandardCopyOption.REPLACE_EXISTING);
-    messages.clear();
+  void firstStartOfSeasonUsesInitialRatingOfPreviousYear() throws IOException {
+    service.calculateRating(startFolder("FOREST", "2025", PREVIOUS_YEAR_START));
+    Path firstOf2026 = startFolder("FOREST", "2026", FIRST_START);
 
-    service.calculate(params(Path.of("previous-ratings", "previous.xlsx")));
+    Path file = service.calculateRating(firstOf2026);
 
-    assertTrue(messages.contains("Добавлено в ранг новых участников: 0"), messages.toString());
+    assertEquals(PREVIOUS_YEAR_RATING_FILE, metadataOf(file, "Файл предыдущего ранга"));
   }
 
-  // Протокол не найден в ресурсах: ошибка должна быть понятной и на русском языке.
-  // Используется реальный источник текста, который ищет файл в classpath и не находит несуществующий путь.
+  // Папка старта без PDF-протокола: расчёт не начинается, ошибка указывает на отсутствие протокола.
   @Test
-  void missingProtocolIsReportedWithRussianMessage() {
-    RatingCalculationService realService = new RatingCalculationService(resources);
-    RatingCalculationParams missing = new RatingCalculationParams(CompetitionLevel.ONEGO_SPRING, RatingSeries.FOREST,
-        StartType.SEPARATE, "FOREST/2026/20260101_Нет_такого/20260101 Нет такого.pdf", null);
-
-    ProtocolException exception = assertThrows(ProtocolException.class, () -> realService.calculate(missing));
-
-    assertTrue(exception.getMessage().contains("не найден"), exception.getMessage());
-  }
-
-  // Предыдущий ранг относится к зачёту FOREST, а расчёт задан для PARK: такой ранг нельзя использовать.
-  @Test
-  void previousRatingOfAnotherSeriesIsRejected() throws IOException {
-    Path previous = Files.copy(service.calculate(params(null)), resources.resolve("previous.xlsx"));
-    RatingCalculationParams parkParams = new RatingCalculationParams(CompetitionLevel.ONEGO_SPRING,
-        RatingSeries.PARK, StartType.SEPARATE, PROTOCOL, previous);
+  void missingProtocolIsReportedWithRussianMessage() throws IOException {
+    Path eventFolder = Files.createDirectories(yearFolder("FOREST", "2026").resolve(FIRST_START));
+    Files.writeString(eventFolder.resolve("event_config.txt"), "series=FOREST\nlevel=ONEGO_SPRING\nstartType=SEPARATE\n");
 
     IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-        () -> service.calculate(parkParams));
+        () -> service.calculateRating(eventFolder));
 
-    assertTrue(exception.getMessage().contains("FOREST"), exception.getMessage());
+    assertTrue(exception.getMessage().contains("PDF"), exception.getMessage());
   }
 
-  // Первый расчёт: в ранг добавлены все финишировавшие как новые участники (5). Повторный расчёт с предыдущим рангом:
-  // новых участников в ранге нет.
+  // Без event_config.txt параметры старта неизвестны: ошибка называет файл.
   @Test
-  void logReportsHowManyNewParticipantsWereAddedToRating() throws IOException {
-    Path output = service.calculate(params(null));
-    assertTrue(messages.contains("Добавлено в ранг новых участников: " + FINISHERS_IN_PROTOCOL), messages.toString());
-    Path previous = Files.copy(output, resources.resolve("previous.xlsx"));
-    messages.clear();
+  void missingEventConfigIsReportedWithRussianMessage() throws IOException {
+    Path eventFolder = startFolder("FOREST", "2026", FIRST_START);
+    Files.delete(eventFolder.resolve("event_config.txt"));
 
-    service.calculate(params(previous));
+    IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+        () -> service.calculateRating(eventFolder));
 
-    assertTrue(messages.contains("Добавлено в ранг новых участников: 0"), messages.toString());
+    assertTrue(exception.getMessage().contains("event_config.txt"), exception.getMessage());
   }
 
-  private static RatingCalculationParams params(Path previousRatingFile) {
-    return new RatingCalculationParams(CompetitionLevel.ONEGO_SPRING, RatingSeries.FOREST, StartType.SEPARATE,
-        PROTOCOL, previousRatingFile);
+  // Предыдущий старт есть с протоколом, но не рассчитан: без его файла ранга расчёт текущего старта невозможен.
+  @Test
+  void previousStartWithoutRatingFileIsRejectedWithRecalculationHint() throws IOException {
+    Path yearFolder = yearFolder("FOREST", "2026");
+    startFolder(yearFolder, FIRST_START);
+    Path second = startFolder(yearFolder, SECOND_START);
+
+    IllegalStateException exception = assertThrows(IllegalStateException.class,
+        () -> service.calculateRating(second));
+
+    assertTrue(exception.getMessage().contains("Сначала рассчитайте"), exception.getMessage());
   }
 
-  private static void assertLeaderAtHundred(RatingSheet sheet) {
-    BigDecimal leader = sheet.entries().stream()
-        .map(RatingEntry::currentRank)
-        .max(BigDecimal::compareTo)
-        .orElseThrow();
-    assertEquals(0, new BigDecimal("100.00").compareTo(leader), "Лидер листа должен иметь 100,00, а получен " + leader);
+  // Старт 20260502 нельзя пересчитать, когда позже в том же году уже есть старт 20260516 (с протоколом):
+  // пересчёт сдвинул бы ранги, от которых зависит 20260516. Ошибка называет оба старта.
+  @Test
+  void startCannotBeRecalculatedWhenLaterStartOfSameYearExists() throws IOException {
+    Path yearFolder = yearFolder("FOREST", "2026");
+    Path first = startFolder(yearFolder, FIRST_START);
+    startFolder(yearFolder, SECOND_START);
+
+    IllegalStateException exception = assertThrows(IllegalStateException.class,
+        () -> service.calculateRating(first));
+
+    assertTrue(exception.getMessage().contains(FIRST_START), exception.getMessage());
+    assertTrue(exception.getMessage().contains(SECOND_START), exception.getMessage());
+    assertTrue(exception.getMessage().contains("последний старт"), exception.getMessage());
+    assertTrue(Files.notExists(first.resolve(FIRST_RATING_FILE)));
+  }
+
+  // Год 2026 нельзя пересчитать, когда в папке FOREST уже есть 2027: изменения 2026 повлияли бы на уже рассчитанный 2027.
+  @Test
+  void startCannotBeRecalculatedWhenLaterYearExists() throws IOException {
+    Path first = startFolder("FOREST", "2026", FIRST_START);
+    Files.createDirectories(root.resolve("FOREST").resolve("2027"));
+
+    IllegalStateException exception = assertThrows(IllegalStateException.class,
+        () -> service.calculateRating(first));
+
+    assertTrue(exception.getMessage().contains("2027"), exception.getMessage());
+    assertTrue(exception.getMessage().contains("последний год"), exception.getMessage());
+    assertTrue(Files.notExists(first.resolve(FIRST_RATING_FILE)));
+  }
+
+  private Path yearFolder(String series, String year) throws IOException {
+    return Files.createDirectories(root.resolve(series).resolve(year));
+  }
+
+  private Path startFolder(String series, String year, String name) throws IOException {
+    return startFolder(yearFolder(series, year), name);
+  }
+
+  // Папка старта с event_config.txt и PDF-протоколом; дата в имени протокола совпадает с датой папки.
+  private Path startFolder(Path yearFolder, String name) throws IOException {
+    Path eventFolder = Files.createDirectories(yearFolder.resolve(name));
+    String date = name.substring(0, 8);
+    Files.writeString(eventFolder.resolve("event_config.txt"),
+        "series=FOREST\nlevel=ONEGO_SPRING\nstartType=SEPARATE\n");
+    Files.writeString(eventFolder.resolve(date + " протокол.pdf"), "");
+    return eventFolder;
   }
 
   private static Set<String> idsOf(RatingSheets rating) {
-    return Stream.concat(rating.male().entries().stream(), rating.female().entries().stream())
+    return rating.entries().stream()
         .map(RatingEntry::participantId)
         .collect(Collectors.toSet());
+  }
+
+  // Значение строки «метка → значение» на листе «Метаданные» записанного файла ранга.
+  private static String metadataOf(Path file, String label) throws IOException {
+    try (InputStream input = Files.newInputStream(file); XSSFWorkbook workbook = new XSSFWorkbook(input)) {
+      Sheet sheet = workbook.getSheet("Метаданные");
+      for (Row row : sheet) {
+        if (row.getCell(0) != null && label.equals(row.getCell(0).getStringCellValue())) {
+          return row.getCell(1).getStringCellValue();
+        }
+      }
+    }
+    throw new AssertionError("В метаданных нет строки «" + label + "»");
   }
 }

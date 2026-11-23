@@ -25,23 +25,25 @@ public class CompetitionRankCalculator {
 
   private static final int RANK_SCALE = 2;
 
-  private final BigDecimal statusCoefficient = RatingConfig.statusCoefficient();
   private final NavigableMap<Integer, Integer> topCountTable = RatingConfig.competitionRankTopCount();
   private final Map<String, BigDecimal> ageGroupRankTable = RatingConfig.ageGroupRank();
 
   /**
    * Рассчитывает Rсор как средний ТР лучших участников группы × (1 + коэффициент статуса),
-   * округляя результат до двух знаков. Коэффициент берётся из rating.yml.
+   * округляя результат до двух знаков. Коэффициент статуса берётся из уровня соревнования (раздел 4.2 README).
    * Если рассчитать невозможно (нет участников с ТР) или группа Ж21А, которую по ТР не рассчитываем,
    * возвращается значение из таблицы «Ранг возрастной группы».
    *
-   * @param groupResults результаты возрастной группы
-   * @param ratingSheet  лист текущего ранга с ТР участников
+   * @param groupResults     результаты возрастной группы
+   * @param ratingSheet      лист текущего ранга с ТР участников
+   * @param statusCoefficient коэффициент статуса соревнования, например 0,03
    * @return ранг соревнований для группы
    */
-  public GroupComparativeRank calculate(GroupResults groupResults, RatingSheet ratingSheet) {
+  public GroupComparativeRank calculate(GroupResults groupResults, RatingSheet ratingSheet,
+      BigDecimal statusCoefficient) {
     Objects.requireNonNull(groupResults, "Результаты группы не указаны");
     Objects.requireNonNull(ratingSheet, "Лист ранга не указан");
+    Objects.requireNonNull(statusCoefficient, "Коэффициент статуса соревнования не указан");
     AgeGroup group = groupResults.group();
     if (group.isSpecialTwentyOneA()) {
       return fromAgeGroupTable(group);

@@ -120,6 +120,10 @@ public class RatingExcelParserService {
       }
       columns.put(column, index);
     }
+    Integer competitionRankIndex = indexByTitle.get(RatingColumn.COMPETITION_RANK.title());
+    if (competitionRankIndex != null) {
+      columns.put(RatingColumn.COMPETITION_RANK, competitionRankIndex);
+    }
     return columns;
   }
 
@@ -140,11 +144,23 @@ public class RatingExcelParserService {
         birthYearOf(cellOf(row, columns, RatingColumn.BIRTH_YEAR), location),
         textOf(cellOf(row, columns, RatingColumn.TEAM)),
         ageGroupOf(textOf(cellOf(row, columns, RatingColumn.GROUP)), location),
-        rankOf(cellOf(row, columns, RatingColumn.RANK), location));
+        rankOf(cellOf(row, columns, RatingColumn.RANK), location),
+        competitionRankOf(row, columns, location));
   }
 
   private static Cell cellOf(Row row, Map<RatingColumn, Integer> columns, RatingColumn column) {
     return row.getCell(columns.get(column));
+  }
+
+  private static BigDecimal competitionRankOf(Row row, Map<RatingColumn, Integer> columns, String location) {
+    if (!columns.containsKey(RatingColumn.COMPETITION_RANK)) {
+      return null;
+    }
+    Cell cell = cellOf(row, columns, RatingColumn.COMPETITION_RANK);
+    if (textOf(cell).isEmpty()) {
+      return null;
+    }
+    return rankOf(cell, location);
   }
 
   private static AgeGroup ageGroupOf(String text, String location) {

@@ -5,7 +5,6 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import ru.fsork.dto.CalculationMode;
-import ru.fsork.dto.YearSequenceParams;
 import ru.fsork.service.RatingCalculationInputReader;
 import ru.fsork.service.RatingCalculationService;
 import ru.fsork.service.RatingSequenceService;
@@ -20,10 +19,9 @@ public class App {
     RatingCalculationInputReader input = new RatingCalculationInputReader(in, System.out);
     try {
       if (input.readMode() == CalculationMode.YEAR_SEQUENCE) {
-        YearSequenceParams params = input.readYearSequence();
-        new RatingSequenceService().calculate(params, input::readStartSettings);
+        new RatingSequenceService().calculate(input.readYearFolder());
       } else {
-        new RatingCalculationService().calculate(input.read());
+        new RatingCalculationService().calculateRating(input.readEventFolder());
       }
     } catch (RuntimeException e) {
       System.err.println("Ошибка: " + Objects.requireNonNullElse(e.getMessage(), e.getClass().getSimpleName()));

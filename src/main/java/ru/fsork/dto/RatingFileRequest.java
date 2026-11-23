@@ -5,8 +5,8 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Данные для записи Excel-файла ранга: текущий и предыдущий ранг зачёта, папка соревнования, файлы для метаданных
- * и сообщения о проигнорированных результатах протокола.
+ * Данные для записи Excel-файла ранга: текущий и предыдущий ранг зачёта, папка соревнования, файлы для метаданных,
+ * сообщения о проигнорированных результатах протокола и старты окна с коэффициентами.
  *
  * @param ratingSheets         текущий ранг зачёта с уже рассчитанными рангами
  * @param previousRatingSheets предыдущий ранг того же зачёта; пустой, если ранг первый
@@ -14,6 +14,7 @@ import java.util.Objects;
  * @param previousRatingFile   файл предыдущего ранга, {@code null}, если ранг первый
  * @param protocolFile         файл протокола, по которому рассчитан ранг
  * @param ignoredResults       сообщения о проигнорированных результатах протокола; пишутся на лист «Метаданные»
+ * @param windowStarts         старты окна от текущего к самому старому с коэффициентами; пишутся на лист «Метаданные»
  */
 public record RatingFileRequest(
     RatingSheets ratingSheets,
@@ -21,7 +22,8 @@ public record RatingFileRequest(
     Path targetDirectory,
     Path previousRatingFile,
     Path protocolFile,
-    List<String> ignoredResults) {
+    List<String> ignoredResults,
+    List<WindowStart> windowStarts) {
 
   public RatingFileRequest {
     Objects.requireNonNull(ratingSheets, "Ранг зачёта не указан");
@@ -29,11 +31,19 @@ public record RatingFileRequest(
     Objects.requireNonNull(targetDirectory, "Директория для файлов ранга не указана");
     Objects.requireNonNull(protocolFile, "Файл протокола не указан");
     Objects.requireNonNull(ignoredResults, "Список проигнорированных результатов не указан");
+    Objects.requireNonNull(windowStarts, "Старты окна не указаны");
     ignoredResults = List.copyOf(ignoredResults);
+    windowStarts = List.copyOf(windowStarts);
+  }
+
+  public RatingFileRequest(RatingSheets ratingSheets, RatingSheets previousRatingSheets, Path targetDirectory,
+      Path previousRatingFile, Path protocolFile, List<String> ignoredResults) {
+    this(ratingSheets, previousRatingSheets, targetDirectory, previousRatingFile, protocolFile, ignoredResults,
+        List.of());
   }
 
   public RatingFileRequest(RatingSheets ratingSheets, RatingSheets previousRatingSheets, Path targetDirectory,
       Path previousRatingFile, Path protocolFile) {
-    this(ratingSheets, previousRatingSheets, targetDirectory, previousRatingFile, protocolFile, List.of());
+    this(ratingSheets, previousRatingSheets, targetDirectory, previousRatingFile, protocolFile, List.of(), List.of());
   }
 }

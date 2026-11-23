@@ -2,6 +2,8 @@ package ru.fsork.service;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
@@ -19,7 +21,7 @@ import ru.fsork.dto.RatingSheets;
 import ru.fsork.dto.StartType;
 
 /**
- * Чтение PDF-протокола соревнования из ресурсов и преобразование его в {@link CompetitionProtocol}.
+ * Чтение PDF-протокола соревнования с диска и преобразование его в {@link CompetitionProtocol}.
  * Протокол лежит в папке соревнования, например {@code FOREST/2026/20260502_Онежская_весна_классика/},
  * а имя файла имеет вид «ГГГГММДД название.pdf».
  */
@@ -47,10 +49,10 @@ public class ProtocolParserService {
   }
 
   /**
-   * Читает протокол из ресурсов и разбирает его.
+   * Читает протокол с диска и разбирает его.
    * Название и дата соревнования берутся из имени файла, остальные параметры передаёт вызывающий код.
    *
-   * @param filePath  путь к PDF-файлу относительно каталога ресурсов, например
+   * @param filePath  путь к PDF-файлу, например
    *                  «FOREST/2026/20260502_Онежская_весна_классика/20260502 Онежская весна классика.pdf»
    * @param level     уровень соревнования
    * @param series    серия ранга
@@ -82,7 +84,7 @@ public class ProtocolParserService {
   }
 
   private static String fileNameOf(String filePath) {
-    return filePath.substring(filePath.lastIndexOf('/') + 1);
+    return filePath.substring(Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\')) + 1);
   }
 
   private static LocalDate dateOf(String text, String fileName) {
@@ -95,10 +97,11 @@ public class ProtocolParserService {
   }
 
   private static String readPdfText(String filePath) {
-    try (InputStream pdf = ProtocolParserService.class.getClassLoader().getResourceAsStream(filePath)) {
-      if (pdf == null) {
-        throw new ProtocolException("Файл протокола «" + filePath + "» не найден в ресурсах");
-      }
+    Path file = Path.of(filePath);
+    if (!Files.isRegularFile(file)) {
+      throw new ProtocolException("Файл протокола «" + filePath + "» не найден");
+    }
+    try (InputStream pdf = Files.newInputStream(file)) {
       return TEXT_EXTRACTOR.extract(pdf);
     } catch (IOException e) {
       throw new ProtocolException("Не удалось прочитать PDF-файл протокола «" + filePath + "»: "

@@ -1,0 +1,3 @@
+series=FOREST
+level=KARELIA_CHAMPIONSHIP
+startType=SEPARATE

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
@@ -23,7 +24,7 @@ import ru.fsork.dto.StartType;
 class ProtocolParserServiceTest {
 
   private static final String PROTOCOL = "FOREST/2026/20260502_Онежская_весна_классика/20260502 Онежская весна классика.pdf";
-  private static final String MISSING_PROTOCOL = "FOREST/2026/20260101_Несуществующий_турнир/20260101 Несуществующий турнир.pdf";
+  private static final String MISSING_PROTOCOL = "несуществующая_папка_соревнований/20260101 Несуществующий турнир.pdf";
 
   // Синтетический протокол: все фамилии и команды вымышленные, структура строк совпадает с PDF-протоколом.
   // Групп пять: Ж10, Ж16, М12, М20 (пустая), М21. Открытый класс «О - КЛАСС» в результат не попадает.
@@ -130,18 +131,19 @@ class ProtocolParserServiceTest {
     assertEquals("Istoc", w16First.team());
   }
 
-  // Файл, которого нет в ресурсах, даёт ошибку с путём относительно ресурсов, по которому его искали.
-  // Используется реальный источник текста: он ищет файл в classpath и не находит несуществующий путь.
+  // Файл, которого нет на диске, даёт ошибку на русском языке с путём, по которому его искали.
+  // Используется реальный источник текста (чтение PDF с диска), поэтому несуществующий путь не находится.
   @Test
   void missingFileIsReportedWithRussianMessage() {
     ProtocolParserService realService = new ProtocolParserService();
+    String missing = Path.of(MISSING_PROTOCOL).toString();
 
     ProtocolException exception = assertThrows(ProtocolException.class,
-        () -> realService.parse(MISSING_PROTOCOL,
+        () -> realService.parse(missing,
             CompetitionLevel.ONEGO_SPRING, RatingSeries.FOREST, StartType.SEPARATE, EMPTY_SHEET));
 
     assertTrue(exception.getMessage().contains("не найден"), exception.getMessage());
-    assertTrue(exception.getMessage().contains(MISSING_PROTOCOL), exception.getMessage());
+    assertTrue(exception.getMessage().contains(missing), exception.getMessage());
   }
 
   // Важна только дата в начале имени (8 цифр ГГГГММДД). Разделитель и остальная часть имени любые:

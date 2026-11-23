@@ -11,50 +11,44 @@ import java.util.TreeMap;
 import org.yaml.snakeyaml.Yaml;
 
 /**
- * Параметры расчёта ранга, загружаемые из файла rating.yml в ресурсах.
+ * Параметры расчёта ранга, загружаемые из файла application.yml в ресурсах.
  */
 public final class RatingConfig {
 
-  private static final String CONFIG_FILE = "rating.yml";
+  private static final String CONFIG_FILE = "application.yml";
 
   private RatingConfig() {
   }
 
   /**
-   * Коэффициент статуса соревнований из секции rating.status-coefficient.
+   * Размер скользящего окна в стартах из секции rating.window.size.
    *
-   * @return неотрицательный коэффициент статуса, например 0,03
+   * @return целое число не меньше 1, например 10
    */
-  public static BigDecimal statusCoefficient() {
-    return nonNegativeDecimal("status-coefficient", "Коэффициент статуса");
+  public static int windowSize() {
+    int size = parseInt(requiredValue("window.size", "Размер окна"), "Размер окна");
+    if (size < 1) {
+      throw new IllegalStateException("Размер окна в файле " + CONFIG_FILE + " должен быть не меньше 1");
+    }
+    return size;
   }
 
   /**
-   * Вес нового старта α из секции rating.new-start-weight.
+   * Коэффициент самого старого старта в окне из секции rating.window.min-coefficient.
    *
-   * @return вес больше 0 и не больше 1, например 0,2
+   * @return число больше 0 и не больше 1, например 0,5
    */
-  public static BigDecimal newStartWeight() {
-    BigDecimal alpha = nonNegativeDecimal("new-start-weight", "Вес нового старта");
-    if (alpha.signum() == 0 || alpha.compareTo(BigDecimal.ONE) > 0) {
-      throw new IllegalStateException(
-          "Вес нового старта в файле " + CONFIG_FILE + " должен быть больше 0 и не больше 1");
-    }
-    return alpha;
+  public static BigDecimal windowMinCoefficient() {
+    return fractionOf("window.min-coefficient", "Минимальный коэффициент окна");
   }
 
   /**
-   * Штраф β за пропуск или снятие зачётного старта из секции rating.skip-or-dnf-penalty.
+   * Доля лучших стартов из окна из секции rating.top.percent.
    *
-   * @return неотрицательный штраф меньше 1, например 0,02
+   * @return число больше 0 и не больше 1, например 0,5
    */
-  public static BigDecimal skipOrDnfPenalty() {
-    BigDecimal penalty = nonNegativeDecimal("skip-or-dnf-penalty", "Штраф за пропуск или снятие старта");
-    if (penalty.compareTo(BigDecimal.ONE) >= 0) {
-      throw new IllegalStateException(
-          "Штраф за пропуск или снятие старта в файле " + CONFIG_FILE + " должен быть меньше 1");
-    }
-    return penalty;
+  public static BigDecimal topPercent() {
+    return fractionOf("top.percent", "Доля лучших стартов");
   }
 
   /**
@@ -85,6 +79,15 @@ public final class RatingConfig {
     tableSection("age-group-rank", "Ранг возрастной группы").forEach((ageKey, rank) ->
         result.put(String.valueOf(ageKey), parseDecimal(rank, "Ранг возрастной группы")));
     return Collections.unmodifiableMap(result);
+  }
+
+  private static BigDecimal fractionOf(String key, String title) {
+    BigDecimal value = nonNegativeDecimal(key, title);
+    if (value.signum() == 0 || value.compareTo(BigDecimal.ONE) > 0) {
+      throw new IllegalStateException(
+          title + " в файле " + CONFIG_FILE + " должна быть больше 0 и не больше 1");
+    }
+    return value;
   }
 
   private static NavigableMap<Integer, Integer> intTable(String key, String title) {
@@ -126,22 +129,30 @@ public final class RatingConfig {
   }
 
   private static BigDecimal nonNegativeDecimal(String key, String title) {
-    Object value = readRatingSection().get(key);
-    if (value == null) {
-      throw new IllegalStateException(
-          "В файле " + CONFIG_FILE + " не указан параметр «" + title + "» (rating." + key + ")");
-    }
-    BigDecimal number;
-    try {
-      number = new BigDecimal(value.toString());
-    } catch (NumberFormatException e) {
-      throw new IllegalStateException(
-          title + " в файле " + CONFIG_FILE + " должен быть числом, а не «" + value + "»", e);
-    }
+    BigDecimal number = parseDecimal(requiredValue(key, title), title);
     if (number.signum() < 0) {
       throw new IllegalStateException(title + " в файле " + CONFIG_FILE + " не может быть отрицательным");
     }
     return number;
+  }
+
+  /**
+   * Значение параметра по пути через точки внутри секции rating, например «window.size».
+   */
+  private static Object requiredValue(String dottedKey, String title) {
+    Object current = readRatingSection();
+    for (String part : dottedKey.split("\\.")) {
+      if (!(current instanceof Map<?, ?> map)) {
+        current = null;
+        break;
+      }
+      current = map.get(part);
+    }
+    if (current == null) {
+      throw new IllegalStateException(
+          "В файле " + CONFIG_FILE + " не указан параметр «" + title + "» (rating." + dottedKey + ")");
+    }
+    return current;
   }
 
   @SuppressWarnings("unchecked")

@@ -9,7 +9,6 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
-import ru.fsork.config.RatingConfig;
 import ru.fsork.dto.AgeGroup;
 import ru.fsork.dto.GroupComparativeRank;
 import ru.fsork.dto.GroupResults;
@@ -22,12 +21,10 @@ import ru.fsork.dto.RatingSheet;
 
 class CompetitionRankCalculatorTest {
 
-  private final CompetitionRankCalculator calculator = new CompetitionRankCalculator();
+  // Коэффициент статуса уровня KARELIA_CHAMPIONSHIP (README 4.2): 0,03.
+  private static final BigDecimal STATUS_COEFFICIENT = new BigDecimal("0.03");
 
-  @Test
-  void statusCoefficientIsReadFromConfig() {
-    assertEquals(0, new BigDecimal("0.03").compareTo(RatingConfig.statusCoefficient()));
-  }
+  private final CompetitionRankCalculator calculator = new CompetitionRankCalculator();
 
   // Группа из 5 участников: берутся все ТР (50, 40, 30, 20, 10), среднее 30; Rсор = 30 × 1,03 = 30,90.
   @Test
@@ -35,7 +32,7 @@ class CompetitionRankCalculatorTest {
     GroupResults group = group(AgeGroup.M16, finishedList(5));
     RatingSheet sheet = sheet(ranks(50, 40, 30, 20, 10));
 
-    GroupComparativeRank result = calculator.calculate(group, sheet);
+    GroupComparativeRank result = calculator.calculate(group, sheet, STATUS_COEFFICIENT);
 
     assertEquals(AgeGroup.M16, result.group());
     assertEquals(new BigDecimal("30.90"), result.comparativeRank());
@@ -47,7 +44,7 @@ class CompetitionRankCalculatorTest {
     GroupResults group = group(AgeGroup.M18, finishedList(9));
     RatingSheet sheet = sheet(ranks(90, 80, 70, 60, 50, 40, 30, 20, 10));
 
-    GroupComparativeRank result = calculator.calculate(group, sheet);
+    GroupComparativeRank result = calculator.calculate(group, sheet, STATUS_COEFFICIENT);
 
     assertEquals(new BigDecimal("61.80"), result.comparativeRank());
   }
@@ -58,7 +55,7 @@ class CompetitionRankCalculatorTest {
     GroupResults group = group(AgeGroup.M18, finishedList(8));
     RatingSheet sheet = sheet(ranks(80, 70, 60, 50, 40, 30, 20, 10));
 
-    GroupComparativeRank result = calculator.calculate(group, sheet);
+    GroupComparativeRank result = calculator.calculate(group, sheet, STATUS_COEFFICIENT);
 
     assertEquals(new BigDecimal("56.65"), result.comparativeRank());
   }
@@ -69,7 +66,7 @@ class CompetitionRankCalculatorTest {
     GroupResults group = group(AgeGroup.M18, finishedList(6));
     RatingSheet sheet = sheet(ranks(60, 50, 40, 30, 20, 10));
 
-    GroupComparativeRank result = calculator.calculate(group, sheet);
+    GroupComparativeRank result = calculator.calculate(group, sheet, STATUS_COEFFICIENT);
 
     assertEquals(new BigDecimal("41.20"), result.comparativeRank());
   }
@@ -82,7 +79,7 @@ class CompetitionRankCalculatorTest {
     GroupResults group = group(AgeGroup.M18, participants);
     RatingSheet sheet = sheet(ranks(100, 50, 40, 30, 20, 10));
 
-    GroupComparativeRank result = calculator.calculate(group, sheet);
+    GroupComparativeRank result = calculator.calculate(group, sheet, STATUS_COEFFICIENT);
 
     assertEquals(new BigDecimal("49.44"), result.comparativeRank());
   }
@@ -96,7 +93,7 @@ class CompetitionRankCalculatorTest {
     List<RatingEntry> entries = new ArrayList<>(ranks(60, 50, 40, 30, 20, 10));
     entries.add(rating("dns", "1000"));
 
-    GroupComparativeRank result = calculator.calculate(group, new RatingSheet(RatingSeries.FOREST, Gender.MALE, entries));
+    GroupComparativeRank result = calculator.calculate(group, new RatingSheet(RatingSeries.FOREST, Gender.MALE, entries), STATUS_COEFFICIENT);
 
     assertEquals(new BigDecimal("41.20"), result.comparativeRank());
   }
@@ -107,7 +104,7 @@ class CompetitionRankCalculatorTest {
     GroupResults group = group(AgeGroup.M18, List.of(finished("p1", 1)));
     RatingSheet sheet = sheet(rating("p1", "42"));
 
-    GroupComparativeRank result = calculator.calculate(group, sheet);
+    GroupComparativeRank result = calculator.calculate(group, sheet, STATUS_COEFFICIENT);
 
     assertEquals(new BigDecimal("43.26"), result.comparativeRank());
   }
@@ -118,7 +115,7 @@ class CompetitionRankCalculatorTest {
     GroupResults group = group(AgeGroup.M18, finishedList(3));
     RatingSheet sheet = sheet(ranks(10, 10, 11));
 
-    GroupComparativeRank result = calculator.calculate(group, sheet);
+    GroupComparativeRank result = calculator.calculate(group, sheet, STATUS_COEFFICIENT);
 
     assertEquals(new BigDecimal("10.64"), result.comparativeRank());
   }
@@ -128,7 +125,7 @@ class CompetitionRankCalculatorTest {
   void fallsBackToAgeGroupTableWhenNoCurrentRanksAvailable() {
     GroupResults group = group(AgeGroup.M12, finishedList(3));
 
-    GroupComparativeRank result = calculator.calculate(group, sheet());
+    GroupComparativeRank result = calculator.calculate(group, sheet(), STATUS_COEFFICIENT);
 
     assertEquals(new BigDecimal("30"), result.comparativeRank());
   }
@@ -140,7 +137,7 @@ class CompetitionRankCalculatorTest {
         new ParticipantResult("dns", "Имя", "Фамилия", 2000, "Лидер", ParticipantStatus.DID_NOT_START, null, null)));
     RatingSheet sheet = sheet(rating("dns", "70"));
 
-    GroupComparativeRank result = calculator.calculate(group, sheet);
+    GroupComparativeRank result = calculator.calculate(group, sheet, STATUS_COEFFICIENT);
 
     assertEquals(new BigDecimal("85"), result.comparativeRank());
   }
@@ -150,7 +147,7 @@ class CompetitionRankCalculatorTest {
   void fallsBackToAgeGroupTableWhenGroupIsEmpty() {
     GroupResults group = group(AgeGroup.M21, List.of());
 
-    GroupComparativeRank result = calculator.calculate(group, sheet());
+    GroupComparativeRank result = calculator.calculate(group, sheet(), STATUS_COEFFICIENT);
 
     assertEquals(new BigDecimal("85"), result.comparativeRank());
   }
@@ -162,7 +159,7 @@ class CompetitionRankCalculatorTest {
     GroupResults group = group(AgeGroup.W21A, finishedList(3));
     RatingSheet sheet = sheet(ranks(10, 10, 11));
 
-    GroupComparativeRank result = calculator.calculate(group, sheet);
+    GroupComparativeRank result = calculator.calculate(group, sheet, STATUS_COEFFICIENT);
 
     assertEquals(new BigDecimal("70"), result.comparativeRank());
   }
@@ -174,7 +171,7 @@ class CompetitionRankCalculatorTest {
     GroupResults group = group(AgeGroup.M21A, finishedList(3));
     RatingSheet sheet = sheet(ranks(10, 10, 11));
 
-    GroupComparativeRank result = calculator.calculate(group, sheet);
+    GroupComparativeRank result = calculator.calculate(group, sheet, STATUS_COEFFICIENT);
 
     assertEquals(new BigDecimal("70"), result.comparativeRank());
   }
@@ -203,12 +200,12 @@ class CompetitionRankCalculatorTest {
   void nullGroupIsRejected() {
     RatingSheet sheet = sheet();
 
-    assertThrows(NullPointerException.class, () -> calculator.calculate(null, sheet));
+    assertThrows(NullPointerException.class, () -> calculator.calculate(null, sheet, STATUS_COEFFICIENT));
   }
 
   private GroupComparativeRank fallback(AgeGroup ageGroup) {
     GroupResults group = group(ageGroup, finishedList(1));
-    return calculator.calculate(group, sheet());
+    return calculator.calculate(group, sheet(), STATUS_COEFFICIENT);
   }
 
   private static GroupResults group(AgeGroup ageGroup, List<ParticipantResult> participants) {

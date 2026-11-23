@@ -31,13 +31,16 @@ public class ParticipantRankCalculator {
    *
    * @param groupResults результаты возрастной группы
    * @param ratingSheet  лист текущего ранга с ТР участников (для расчёта Rсор)
-   * @param k            коэффициент типа старта: 0,15 при раздельном старте, 0,30 при общем
+   * @param k                коэффициент типа старта: 0,15 при раздельном старте, 0,30 при общем
+   * @param statusCoefficient коэффициент статуса соревнования (уровень старта, раздел 4.2 README)
    * @return ранги Ri участников с результатом, в порядке протокола; значение Ri хранится в поле currentRank
    */
-  public List<RatingEntry> calculate(GroupResults groupResults, RatingSheet ratingSheet, BigDecimal k) {
+  public List<RatingEntry> calculate(GroupResults groupResults, RatingSheet ratingSheet, BigDecimal k,
+      BigDecimal statusCoefficient) {
     Objects.requireNonNull(groupResults, "Результаты группы не указаны");
     Objects.requireNonNull(ratingSheet, "Лист ранга не указан");
     Objects.requireNonNull(k, "Коэффициент типа старта не указан");
+    Objects.requireNonNull(statusCoefficient, "Коэффициент статуса соревнования не указан");
     if (k.signum() < 0 || k.compareTo(BigDecimal.ONE) > 0) {
       throw new IllegalArgumentException("Коэффициент типа старта должен быть от 0 до 1 включительно");
     }
@@ -46,7 +49,8 @@ public class ParticipantRankCalculator {
       return List.of();
     }
     AgeGroup group = groupResults.group();
-    BigDecimal comparativeRank = competitionRankCalculator.calculate(groupResults, ratingSheet).comparativeRank();
+    BigDecimal comparativeRank = competitionRankCalculator.calculate(groupResults, ratingSheet, statusCoefficient)
+        .comparativeRank();
     BigDecimal comparativeTime = averageTimeOfBest(finishers);
     BigDecimal competitorsDivisor = BigDecimal.valueOf(Math.max(finishers.size(), 2) - 1);
     return finishers.stream()
