@@ -1,6 +1,7 @@
 package ru.fsork.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.math.BigDecimal;
@@ -12,6 +13,7 @@ import ru.fsork.dto.AgeGroup;
 import ru.fsork.dto.GroupResults;
 import ru.fsork.dto.ParticipantResult;
 import ru.fsork.dto.ParticipantStatus;
+import ru.fsork.dto.RankCalculationDetails;
 import ru.fsork.dto.RatingEntry;
 import ru.fsork.dto.Gender;
 import ru.fsork.dto.RatingSeries;
@@ -22,7 +24,8 @@ class ParticipantRankCalculatorTest {
   private static final BigDecimal SEPARATE_START_K = new BigDecimal("0.15");
   private static final BigDecimal MASS_START_K = new BigDecimal("0.30");
 
-  private static final BigDecimal STATUS_COEFFICIENT = new BigDecimal("0.03");
+  // Коэффициент статуса 1,00 (клубный кубок): Rсор = средний ТР без поправки уровня.
+  private static final BigDecimal STATUS_COEFFICIENT = new BigDecimal("1.00");
 
   private final ParticipantRankCalculator calculator = new ParticipantRankCalculator();
 
@@ -74,7 +77,7 @@ class ParticipantRankCalculatorTest {
     assertRank(new BigDecimal("41.36"), find(result, "p2"));
   }
 
-  // Девять финишировавших: 2/3 от 9 = 6 лучших (600..650), t_сравнит = 625. Лидер: 625/600 × 65 = 67,71.
+  // Девять финишировавших: ⌊0,67 × 9⌋ = 6 лучших (600..650), t_сравнит = 625. Лидер: 625/600 × 65 = 67,71.
   @Test
   void comparativeTimeUsesTwoThirdsOfFinishersWhenNineFinished() {
     List<ParticipantResult> participants = new ArrayList<>();
@@ -104,16 +107,89 @@ class ParticipantRankCalculatorTest {
     assertRank(new BigDecimal("50.23"), find(result, "p2"));
   }
 
-  // Rсор считается через CompetitionRankCalculator по ТР: один участник с ТР 42 → Rсор = 42 × 1,03 = 43,26.
+  // Rсор считается через CompetitionRankCalculator по ТР: один участник с ТР 42 → Rсор = 42 × 1,00 = 42,00.
+  // Группа M10 (ранг из таблицы 10) — расчёт выше минимума, поэтому минимум не вмешивается.
   @Test
   void comparativeRankIsTakenFromCompetitionRankCalculator() {
-    GroupResults group = group(AgeGroup.M18, List.of(finished("p1", 1, 600)));
+    GroupResults group = group(AgeGroup.M10, List.of(finished("p1", 1, 600)));
     RatingSheet sheet = new RatingSheet(RatingSeries.FOREST, Gender.MALE, List.of(
-        new RatingEntry("p1", "Имя", "Фамилия", 2000, "Лидер", AgeGroup.M18, new BigDecimal("42"))));
+        new RatingEntry("p1", "Имя", "Фамилия", 2000, "Лидер", AgeGroup.M10, new BigDecimal("42"))));
 
     List<RatingEntry> result = calculator.calculate(group, sheet, SEPARATE_START_K, STATUS_COEFFICIENT);
 
-    assertRank(new BigDecimal("43.26"), result.get(0));
+    assertRank(new BigDecimal("42.00"), result.get(0));
+  }
+
+  // Коэффициент статуса 0,70 доходит до Ri: один финишёр с ТР 100,
+  // t_сравнит / t = 1, S = 1 → третий множитель 1, Ri = Rсор = 100 × 0,70 = 70,00.
+  @Test
+  void statusCoefficientOfLevelReducesRankOfSingleFinisher() {
+    GroupResults group = group(AgeGroup.M18, List.of(finished("p1", 1, 600)));
+    RatingSheet sheet = new RatingSheet(RatingSeries.FOREST, Gender.MALE, List.of(
+        new RatingEntry("p1", "Имя", "Фамилия", 2000, "Лидер", AgeGroup.M18, new BigDecimal("100"))));
+
+    List<RatingEntry> result = calculator.calculate(group, sheet, SEPARATE_START_K, new BigDecimal("0.70"));
+
+    assertRank(new BigDecimal("70.00"), result.get(0));
+  }
+
+  // Два финишёра, Rсор из таблицы (лист пуст): t_сравнит = 600 с (1 лучший), Rсор = 65,00.
+  // Первый множитель для p2 = t_сравнит / t_участника = 600 / 660 = 0,9091.
+  // Третий множитель для p2 (S = 2, N = 2) = 1 − k × (S − 1) / (N − 1) = 1 − 0,15 × 1 / 1 = 0,85.
+  @Test
+  void detailsExposeTimeRatioComparativeRankAndPlaceMultiplier() {
+    GroupResults group = group(AgeGroup.M18, List.of(finished("p1", 1, 600), finished("p2", 2, 660)));
+
+    RankCalculationDetails details = find(calculator.calculate(group, sheet(), SEPARATE_START_K, STATUS_COEFFICIENT),
+        "p2").calculationDetails();
+
+    assertEquals(600.0 / 660.0, details.timeRatio().doubleValue(), 1e-9);
+    assertEquals(0, new BigDecimal("65.00").compareTo(details.comparativeRank()));
+    assertEquals(0, new BigDecimal("0.85").compareTo(details.placeMultiplier()));
+  }
+
+  // Девять финишёров: t_сравнит — среднее 6 лучших (600..650) = 625 с. Для лидера (время 600 с)
+  // первый множитель = t_сравнит / t_участника = 625 / 600 = 1,0417.
+  @Test
+  void timeRatioUsesComparativeTimeOfBestAndParticipantTime() {
+    List<ParticipantResult> participants = new ArrayList<>();
+    for (int place = 1; place <= 9; place++) {
+      participants.add(finished("p" + place, place, 590 + place * 10));
+    }
+
+    RankCalculationDetails details = find(calculator.calculate(group(AgeGroup.M18, participants), sheet(),
+        SEPARATE_START_K, STATUS_COEFFICIENT), "p1").calculationDetails();
+
+    assertEquals(625.0 / 600.0, details.timeRatio().doubleValue(), 1e-9);
+  }
+
+  // Три финишёра, k = 0,15, N = 3: S = 1 → 1 − 0 = 1; S = 2 → 1 − 0,15 × 1 / 2 = 0,925; S = 3 → 1 − 0,15 × 2 / 2 = 0,85.
+  @Test
+  void placeMultiplierIsOneMinusShareOfPlacesAmongFinishers() {
+    GroupResults group = group(AgeGroup.M18, List.of(finished("p1", 1, 600), finished("p2", 2, 660),
+        finished("p3", 3, 720)));
+
+    List<RatingEntry> result = calculator.calculate(group, sheet(), SEPARATE_START_K, STATUS_COEFFICIENT);
+
+    assertEquals(0, BigDecimal.ONE.compareTo(find(result, "p1").calculationDetails().placeMultiplier()));
+    assertEquals(0, new BigDecimal("0.925").compareTo(find(result, "p2").calculationDetails().placeMultiplier()));
+    assertEquals(0, new BigDecimal("0.85").compareTo(find(result, "p3").calculationDetails().placeMultiplier()));
+  }
+
+  // Три участника с ТР 90, 60, 30: Rсор = 90 × 1,00 = 90,00 (лучших ⌊0,34 × 3⌋ = 1, средний ТР = 90).
+  @Test
+  void detailsExposeComparativeRankWhenItIsCalculatedFromCurrentRanks() {
+    GroupResults group = group(AgeGroup.M18, List.of(finished("p1", 1, 600), finished("p2", 2, 660),
+        finished("p3", 3, 720)));
+    RatingSheet sheet = new RatingSheet(RatingSeries.FOREST, Gender.MALE, List.of(
+        new RatingEntry("p1", "Имя", "Фамилия", 2000, "Лидер", AgeGroup.M18, new BigDecimal("90")),
+        new RatingEntry("p2", "Имя", "Фамилия", 2000, "Лидер", AgeGroup.M18, new BigDecimal("60")),
+        new RatingEntry("p3", "Имя", "Фамилия", 2000, "Лидер", AgeGroup.M18, new BigDecimal("30"))));
+
+    RankCalculationDetails details = find(calculator.calculate(group, sheet, SEPARATE_START_K, STATUS_COEFFICIENT),
+        "p1").calculationDetails();
+
+    assertEquals(0, new BigDecimal("90.00").compareTo(details.comparativeRank()));
   }
 
   @Test

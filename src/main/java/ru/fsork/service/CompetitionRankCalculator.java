@@ -23,20 +23,21 @@ import ru.fsork.dto.RatingSheet;
 public class CompetitionRankCalculator {
 
   private static final int RANK_SCALE = 2;
-  // Доля участников группы, по которой берётся ТР для Rсор: 1/3, округление вниз, но не меньше одного.
-  private static final int TOP_SHARE_DIVISOR = 3;
+
+  private final BigDecimal topShare = RatingConfig.competitionRankTopShare();
 
   private final Map<String, BigDecimal> ageGroupRankTable = RatingConfig.ageGroupRank();
 
   /**
-   * Рассчитывает Rсор как средний ТР лучших участников группы × (1 + коэффициент статуса),
-   * округляя результат до двух знаков. Коэффициент статуса берётся из уровня соревнования (раздел 4.2 README).
-   * Если рассчитать невозможно (нет участников с ТР) или группа Ж21А, которую по ТР не рассчитываем,
-   * возвращается значение из таблицы «Ранг возрастной группы».
+   * Рассчитывает Rсор как (средний ТР лучших участников группы, но не ниже ранга возрастной группы из таблицы)
+   * × коэффициент статуса, округляя результат до двух знаков. Коэффициент статуса берётся из уровня соревнования
+   * (раздел 4.2 README) и применяется всегда, в том числе к значению из таблицы.
+   * Если средний ТР рассчитать невозможно (нет участников с ТР) или группа Ж21А, которую по ТР не рассчитываем,
+   * за основу берётся значение из таблицы «Ранг возрастной группы».
    *
    * @param groupResults     результаты возрастной группы
    * @param ratingSheet      лист текущего ранга с ТР участников
-   * @param statusCoefficient коэффициент статуса соревнования, например 0,03
+   * @param statusCoefficient коэффициент статуса соревнования, например 0,85
    * @return ранг соревнований для группы
    */
   public GroupComparativeRank calculate(GroupResults groupResults, RatingSheet ratingSheet,
@@ -45,19 +46,27 @@ public class CompetitionRankCalculator {
     Objects.requireNonNull(ratingSheet, "Лист ранга не указан");
     Objects.requireNonNull(statusCoefficient, "Коэффициент статуса соревнования не указан");
     AgeGroup group = groupResults.group();
-    if (group.isSpecialTwentyOneA()) {
-      return fromAgeGroupTable(group);
-    }
+    BigDecimal tableRank = ageGroupRankTable.get(group.ageGroupRankKey());
+    BigDecimal baseRank = group.isSpecialTwentyOneA()
+        ? tableRank
+        : baseRankOf(groupResults, ratingSheet, tableRank);
+    BigDecimal rank = baseRank
+        .multiply(statusCoefficient)
+        .setScale(RANK_SCALE, RoundingMode.HALF_UP);
+    return new GroupComparativeRank(group, rank);
+  }
+
+  /**
+   * Средний ТР лучших участников, но не ниже табличного минимума. Если ТР нет, берётся табличное значение.
+   */
+  private BigDecimal baseRankOf(GroupResults groupResults, RatingSheet ratingSheet, BigDecimal tableRank) {
     List<ParticipantResult> competitors = countedParticipants(groupResults);
     List<BigDecimal> currentRanks = currentRanksOf(competitors, ratingSheet);
     if (currentRanks.isEmpty()) {
-      return fromAgeGroupTable(group);
+      return tableRank;
     }
     int topSize = Math.min(topCount(competitors.size()), currentRanks.size());
-    BigDecimal rank = averageOf(currentRanks.subList(0, topSize))
-        .multiply(BigDecimal.ONE.add(statusCoefficient))
-        .setScale(RANK_SCALE, RoundingMode.HALF_UP);
-    return new GroupComparativeRank(group, rank);
+    return averageOf(currentRanks.subList(0, topSize)).max(tableRank);
   }
 
   /**
@@ -82,16 +91,13 @@ public class CompetitionRankCalculator {
         .toList();
   }
 
-  private static int topCount(int competitorsCount) {
-    return Math.max(1, competitorsCount / TOP_SHARE_DIVISOR);
+  private int topCount(int competitorsCount) {
+    return Math.max(1, BigDecimal.valueOf(competitorsCount).multiply(topShare)
+        .setScale(0, RoundingMode.DOWN).intValue());
   }
 
   private static BigDecimal averageOf(List<BigDecimal> values) {
     BigDecimal sum = values.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
     return sum.divide(BigDecimal.valueOf(values.size()), MathContext.DECIMAL64);
-  }
-
-  private GroupComparativeRank fromAgeGroupTable(AgeGroup group) {
-    return new GroupComparativeRank(group, ageGroupRankTable.get(group.ageGroupRankKey()));
   }
 }

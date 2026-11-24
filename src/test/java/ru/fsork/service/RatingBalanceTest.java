@@ -29,8 +29,8 @@ import ru.fsork.dto.StartType;
 // Для изоляции одного множителя используется k = 0 там, где третий множитель не нужен.
 class RatingBalanceTest {
 
-  // Коэффициент статуса уровня KARELIA_CHAMPIONSHIP (README 4.2): 0,03.
-  private static final BigDecimal STATUS_COEFFICIENT = new BigDecimal("0.03");
+  // Коэффициент статуса 1,00 (клубный кубок Карелии, README 4.2): Rсор = средний ТР лучших без поправки уровня.
+  private static final BigDecimal STATUS_COEFFICIENT = new BigDecimal("1.00");
   // Раздельный старт (README 3): k = 0,15.
   private static final BigDecimal SEPARATE_START_K = new BigDecimal("0.15");
   // k = 0 отключает третий множитель: (1 − 0 × …) = 1.
@@ -41,7 +41,7 @@ class RatingBalanceTest {
   private final ParticipantRankCalculator participantCalculator = new ParticipantRankCalculator();
   private final CompetitionRankCalculator competitionCalculator = new CompetitionRankCalculator();
 
-  // Множитель 1: при N финишировавших t_сравнит — среднее 2/3 лучших (округление вниз, но не меньше 1).
+  // Множитель 1: при N финишировавших t_сравнит — среднее ⌊0,67 × N⌋ лучших (округление вниз, но не меньше 1).
   // Времена: 600, 610, 620, … с. Среднее b лучших = 600 + 5 × (b − 1). Ri лидера = 65 × среднее / 600 (k = 0).
   // Примеры: N = 9 → b = 6, среднее 625; N = 12 → b = 8, среднее 635; N = 2 → b = 1, среднее 600.
   @Test
@@ -64,7 +64,7 @@ class RatingBalanceTest {
   }
 
   // Множитель 1 на границе 75%: в группе 12 финишёров, 75% = 9 место. Участник на 9 месте бежит 648 с.
-  // Лучшие 2/3 от 12 = 8 участников: 600, 606, 612, 618, 624, 630, 636, 642 → среднее 4968 / 8 = 621 с.
+  // Лучшие ⌊0,67 × 12⌋ = 8 участников: 600, 606, 612, 618, 624, 630, 636, 642 → среднее 4968 / 8 = 621 с.
   // Отношение времён 621 / 648 = 0,958. Допуск ±5% от 1: коридор 0,95 … 1,05.
   // Rсор без ТР берётся из таблицы М18 = 65, k = 0, поэтому Ri / 65 = отношение времён.
   @Test
@@ -83,8 +83,8 @@ class RatingBalanceTest {
   }
 
   // Rсор не зависит от взаимного расположения участников группы в протоколе: тот же состав ТР (100 … 20),
-  // три варианта мест (по порядку, обратный и перемешанный). Топ-3 по ТР (⌊9/3⌋ = 3): 100 + 90 + 80 = 270;
-  // среднее 270 / 3 = 90; Rсор = 90 × 1,03 = 92,70 во всех трёх случаях.
+  // три варианта мест (по порядку, обратный и перемешанный). Топ-3 по ТР (⌊0,34 × 9⌋ = 3): 100 + 90 + 80 = 270;
+  // среднее 270 / 3 = 90; Rсор = 90 × 1,00 = 90,00 во всех трёх случаях.
   @Test
   void competitionRankDoesNotChangeWhenPositionsOfGroupChange() {
     RatingSheet sheet = sheet(ratingsOf(100, 90, 80, 70, 60, 50, 40, 30, 20));
@@ -102,16 +102,16 @@ class RatingBalanceTest {
       BigDecimal rank = competitionCalculator.calculate(group(AgeGroup.M18, participants), sheet, STATUS_COEFFICIENT)
           .comparativeRank();
 
-      assertEquals(0, new BigDecimal("92.70").compareTo(rank),
-          () -> "Rсор должен быть 92,70 при любых местах, получено " + rank);
+      assertEquals(0, new BigDecimal("90.00").compareTo(rank),
+          () -> "Rсор должен быть 90,00 при любых местах, получено " + rank);
     }
   }
 
   // Rсор берётся из ТР предыдущего протокола (лист до старта), а не из результатов текущего старта.
   // 9 финишёров (p1…p9, ТР 100 … 20), один не стартовавший p10 с ТР 1000 — он не входит в N.
   // N = 9 → 3 лучших ТР из предыдущего листа: (100 + 90 + 80) / 3 = 90 → Rсор = 92,70.
-  // Все времена равны 600 с, поэтому отношение времён = 1, k = 0,15, Ri лидера p1 без вычета = Rсор = 92,70.
-  // Если бы брались 7 лучших (среднее 70 → 72,10) или все 9 (среднее 60 → 61,80), значение было бы другим.
+  // Все времена равны 600 с, поэтому отношение времён = 1, S = 1 → третий множитель = 1, Ri лидера p1 = Rсор = 90,00.
+  // Если бы брались 7 лучших (среднее 70) или все 9 (среднее 60), значение было бы другим.
   @Test
   void competitionRankUsesThreeBestPreviousRatingsOfParticipantsCountedInProtocol() {
     List<RatingEntry> previous = ratingsOf(100, 90, 80, 70, 60, 50, 40, 30, 20);
@@ -128,17 +128,17 @@ class RatingBalanceTest {
     RatingSheets updated = new CurrentRankUpdateService().update(protocol, previousSheets, List.of());
 
     BigDecimal leaderRi = entryOf(updated, "p1").competitionRank();
-    assertEquals(0, new BigDecimal("92.70").compareTo(leaderRi),
-        () -> "Ri лидера должен быть Rсор 92,70 (3 лучших ТР предыдущего листа), получено " + leaderRi);
+    assertEquals(0, new BigDecimal("90.00").compareTo(leaderRi),
+        () -> "Ri лидера должен быть Rсор 90,00 (3 лучших ТР предыдущего листа), получено " + leaderRi);
   }
 
-  // Хорошо пробежавшие (проигрыш победителю до 3%) должны получать Rсор × (t_сравнит / t) больше своего ТР.
+  // Хорошо пробежавшие (проигрыш победителю до 3%) получают Rсор × (t_сравнит / t) выше своего ТР, кроме лидера.
   // 10 финишёров, ТР (из предыдущего листа): 100, 92, 88, 81, 79, 74, 70, 66, 58, 45.
-  // Rсор: топ-3 по ТР (⌊10/3⌋ = 3) = (100 + 92 + 88) / 3 = 93,33 → Rсор = 96,13.
-  // t_сравнит: 6 лучших (2/3 от 10) → среднее 3659 / 6 = 609,83 с.
+  // Rсор: топ-3 по ТР (⌊0,34 × 10⌋ = 3) = (100 + 92 + 88) / 3 = 93,33 → Rсор = 93,33 × 1,00 = 93,33.
+  // t_сравнит: 6 лучших (⌊0,67 × 10⌋) → среднее 3659 / 6 = 609,83 с.
   // Времена p1…p6: 600, 604, 609, 612, 616, 618 (до 3% проигрыша). k = 0, третий множитель не используется.
-  // Для p1 (ТР 100): 96,13 × 609,83 / 600 = 97,71 — лидер немного теряет (−2,3%), это допустимо: проверяем падение не более 5%.
-  // Для p2…p6 (ТР ниже лидера, проигрыш лидеру до 1,3%) Ri должен быть выше ТР.
+  // Лидер p1: 609,83 / 600 × 93,33 = 94,86 — падение на 5,1% от ТР 100: его ТР выше среднего топ-3, поэтому Ri ниже.
+  // p2…p6: 94,23; 93,46; 93,00; 92,40; 92,10 — все выше своего ТР (92, 88, 81, 79, 74).
   @Test
   void goodRunnersGetCompetitionRankAboveTheirCurrentRank() {
     long[] times = {600, 604, 609, 612, 616, 618, 640, 660, 690, 720};
@@ -151,13 +151,9 @@ class RatingBalanceTest {
     }
 
     List<RatingEntry> result = calculate(participants, previous, NO_PLACE_PENALTY);
-    printCalculation("goodRunnersGetCompetitionRankAboveTheirCurrentRank", participants, previous, NO_PLACE_PENALTY);
+    printGoodRunnersCalculation(participants, previous);
 
-    BigDecimal leaderCurrentRank = new BigDecimal(currentRanks[0]);
-    BigDecimal leaderRi = find(result, "p1").currentRank();
-    assertTrue(leaderRi.compareTo(leaderCurrentRank.multiply(new BigDecimal("0.95"))) >= 0,
-        () -> "Лидер с ТР " + leaderCurrentRank + " получил Ri " + leaderRi + ", допустимо падение не более 5%");
-
+    assertEquals(new BigDecimal("94.86"), find(result, "p1").currentRank());
     for (int place = 2; place <= 6; place++) {
       RatingEntry entry = find(result, "p" + place);
       BigDecimal currentRank = new BigDecimal(currentRanks[place - 1]);
@@ -167,60 +163,67 @@ class RatingBalanceTest {
     }
   }
 
-  private void printCalculation(String testName, List<ParticipantResult> participants, List<RatingEntry> previous,
-      BigDecimal k) {
+  private void printGoodRunnersCalculation(List<ParticipantResult> participants, List<RatingEntry> previous) {
     GroupResults group = group(AgeGroup.M18, participants);
     BigDecimal competitionRank = new CompetitionRankCalculator()
         .calculate(group, sheet(previous), STATUS_COEFFICIENT).comparativeRank();
-    int size = participants.size();
-    int bestCount = Math.max(1, size * 2 / 3);
+    int bestCount = Math.max(1, participants.size() * 2 / 3);
     BigDecimal comparativeTime = BigDecimal.valueOf(participants.stream()
             .limit(bestCount)
             .mapToLong(result -> result.time().getSeconds())
             .average().orElseThrow());
 
-    System.out.println("=== " + testName + " ===");
-    System.out.printf("N = %d, лучших для t_сравнит = %d, k = %s%n", size, bestCount, k);
+    System.out.println("=== goodRunnersGetCompetitionRankAboveTheirCurrentRank ===");
+    System.out.printf("N = %d, лучших для t_сравнит = %d%n", participants.size(), bestCount);
     System.out.printf("Rсор = %s%n", competitionRank);
     System.out.printf("t_сравнит = %s с%n", comparativeTime.setScale(2, RoundingMode.HALF_UP));
     for (ParticipantResult participant : participants) {
       BigDecimal time = BigDecimal.valueOf(participant.time().getSeconds());
       BigDecimal timeRatio = comparativeTime.divide(time, 4, RoundingMode.HALF_UP);
-      BigDecimal placePenalty = BigDecimal.ONE.subtract(k
-          .multiply(BigDecimal.valueOf(participant.place() - 1))
-          .divide(BigDecimal.valueOf(Math.max(size - 1, 1)), 4, RoundingMode.HALF_UP));
-      BigDecimal ri = timeRatio.multiply(competitionRank).multiply(placePenalty).setScale(2, RoundingMode.HALF_UP);
-      System.out.printf("%s: место %d, t = %s с, t_сравнит/t = %s, множитель 3 = %s, Ri = %s, ТР = %s%n",
-          participant.participantId(), participant.place(), time, timeRatio, placePenalty, ri,
+      BigDecimal ri = timeRatio.multiply(competitionRank).setScale(2, RoundingMode.HALF_UP);
+      System.out.printf("%s: место %d, t = %s с, t_сравнит/t = %s, Rсор × отношение = %s, ТР = %s%n",
+          participant.participantId(), participant.place(), time, timeRatio, ri,
           previous.stream().filter(entry -> entry.participantId().equals(participant.participantId()))
               .findFirst().orElseThrow().currentRank());
     }
   }
 
-  // Среднячок: вычет третьего множителя должен компенсироваться ростом от первых двух, и Ri ≈ ТР (±5%).
-  // 9 финишёров, ТР по местам: 100, 90, 85, 80, 70, 60, 50, 40, 30. Среднячок — 5 место, ТР 70.
-  // Времена: лидер 600 с, среднячок 900 с (в 1,5 раза больше), остальные равномерно: 600 + 75 × (место − 1).
-  // Rсор: топ-3 = (100 + 90 + 85) / 3 = 91,67 → Rсор = 94,42.
-  // Множитель 1: лучших 6 (2/3 от 9): 600, 675, 750, 825, 900, 975 → среднее 787,5 с → 787,5 / 900 = 0,8750.
-  // Множитель 3: k × (S − 1) / (N − 1) = 0,15 × 4 / 8 = 0,075 → (1 − 0,075) = 0,925.
-  // Ri = 0,8750 × 94,42 × 0,925 = 76,42. Ri / ТР = 1,09 — вне коридора ±5%.
+  // Лидер (1 место): множитель 3 = 0, поэтому Ri = (t_сравнит / t_лидера) × Rсор.
+  // 10 финишёров: лучших ⌊0,67 × 10⌋ = 6, их времена 600, 610, 620, 630, 640, 650 → среднее 625 с → 625 / 600 = 1,0417.
+  // Rсор: лучших ⌊0,3334 × 10⌋ = 3, ТР 100, 90, 80 → среднее 90 → Rсор = 90 × 1,00 = 90,00.
+  // Ri = 1,0417 × 90,00 = 93,75 — ниже ТР лидера 100: высокий ТР падает, если Rсор ниже ТР.
   @Test
-  void middleParticipantRankStaysNearCurrentRank() {
+  void leaderWithHighRankDropsWhenCompetitionRankIsLower() {
+    List<ParticipantResult> participants = new ArrayList<>();
+    List<RatingEntry> previous = new ArrayList<>();
+    for (int place = 1; place <= 10; place++) {
+      participants.add(finished("p" + place, place, 600 + 10L * (place - 1)));
+      previous.add(rating("p" + place, String.valueOf(100 - 10 * (place - 1))));
+    }
+
+    RatingEntry leader = find(calculate(participants, previous, SEPARATE_START_K), "p1");
+
+    assertEquals(new BigDecimal("93.75"), leader.currentRank());
+  }
+
+  // Среднячок: 9 финишёров, ТР по местам: 100, 90, 85, 80, 70, 60, 50, 40, 30. Среднячок — 5 место, ТР 70, время 640 с.
+  // Rсор: топ-3 = (100 + 90 + 85) / 3 = 91,67 → Rсор = 91,67 × 1,00 = 91,67.
+  // Множитель 1: лучших 6 (⌊0,67 × 9⌋), среднее 625 с → 625 / 640 = 0,9766.
+  // Множитель 3: k × (S − 1) / (N − 1) = 0,15 × 4 / 8 = 0,075 → (1 − 0,075) = 0,925.
+  // Ri = 0,9766 × 91,67 × 0,925 = 82,81. Ri / ТР = 1,18.
+  @Test
+  void middleParticipantRankIsComputedFromAllThreeMultipliers() {
     int[] currentRanks = {100, 90, 85, 80, 70, 60, 50, 40, 30};
     List<ParticipantResult> participants = new ArrayList<>();
     List<RatingEntry> previous = new ArrayList<>();
     for (int place = 1; place <= currentRanks.length; place++) {
-      participants.add(finished("p" + place, place, 600 + 75L * (place - 1)));
+      participants.add(finished("p" + place, place, 600 + 10L * (place - 1)));
       previous.add(rating("p" + place, String.valueOf(currentRanks[place - 1])));
     }
 
-    printCalculation("middleParticipantRankStaysNearCurrentRank", participants, previous, SEPARATE_START_K);
     RatingEntry middle = find(calculate(participants, previous, SEPARATE_START_K), "p5");
 
-    double currentRank = 70;
-    double ratio = middle.currentRank().doubleValue() / currentRank;
-    assertTrue(ratio >= 0.9 && ratio <= 1.1,
-        () -> "Ri среднячка должен быть около ТР 70 (±5%), получено " + middle.currentRank());
+    assertEquals(new BigDecimal("82.81"), middle.currentRank());
   }
 
   private List<RatingEntry> calculate(List<ParticipantResult> participants, List<RatingEntry> previous,
@@ -261,7 +264,7 @@ class RatingBalanceTest {
 
   private static CompetitionProtocol protocol(GroupResults group) {
     Competition competition = new Competition("Тестовый старт", LocalDate.of(2026, 5, 2), StartType.SEPARATE,
-        RatingSeries.FOREST, CompetitionLevel.KARELIA_CHAMPIONSHIP);
+        RatingSeries.FOREST, CompetitionLevel.KARELIA_CLUB_CUP);
     return new CompetitionProtocol(competition, List.of(group));
   }
 

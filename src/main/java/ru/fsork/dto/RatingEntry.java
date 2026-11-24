@@ -11,6 +11,7 @@ import java.util.Objects;
  * Год рождения может быть null, если его не удалось распознать в протоколе.
  * Ri может быть null для записей, прочитанных из файла ранга без колонки Ri.
  * ТР до нормировки (лидер = 100) хранится в rawCurrentRank и выводится в файл; null, если не рассчитан.
+ * Детали расчёта Ri (calculationDetails) выводятся в файл для проверки; null для участников без Ri и для записей из файла.
  */
 public record RatingEntry(
     String participantId,
@@ -22,7 +23,8 @@ public record RatingEntry(
     BigDecimal currentRank,
     BigDecimal competitionRank,
     List<WindowRank> previousWindowRanks,
-    BigDecimal rawCurrentRank) {
+    BigDecimal rawCurrentRank,
+    RankCalculationDetails calculationDetails) {
 
   public RatingEntry {
     Objects.requireNonNull(participantId, "Идентификатор участника не указан");
@@ -54,7 +56,7 @@ public record RatingEntry(
       BigDecimal competitionRank,
       List<WindowRank> previousWindowRanks) {
     this(participantId, firstName, lastName, birthYear, team, group, currentRank, competitionRank,
-        previousWindowRanks, null);
+        previousWindowRanks, null, null);
   }
 
   public RatingEntry(
@@ -82,22 +84,27 @@ public record RatingEntry(
 
   public RatingEntry withCurrentRank(BigDecimal rank) {
     return new RatingEntry(participantId, firstName, lastName, birthYear, team, group, rank, competitionRank,
-        previousWindowRanks, rawCurrentRank);
+        previousWindowRanks, rawCurrentRank, calculationDetails);
   }
 
   public RatingEntry withRawCurrentRank(BigDecimal rank) {
     return new RatingEntry(participantId, firstName, lastName, birthYear, team, group, currentRank, competitionRank,
-        previousWindowRanks, rank);
+        previousWindowRanks, rank, calculationDetails);
   }
 
   public RatingEntry withCompetitionRank(BigDecimal rank) {
     return new RatingEntry(participantId, firstName, lastName, birthYear, team, group, currentRank, rank,
-        previousWindowRanks, rawCurrentRank);
+        previousWindowRanks, rawCurrentRank, calculationDetails);
   }
 
   public RatingEntry withPreviousWindowRanks(List<WindowRank> ranks) {
     return new RatingEntry(participantId, firstName, lastName, birthYear, team, group, currentRank, competitionRank,
-        ranks, rawCurrentRank);
+        ranks, rawCurrentRank, calculationDetails);
+  }
+
+  public RatingEntry withCalculationDetails(RankCalculationDetails details) {
+    return new RatingEntry(participantId, firstName, lastName, birthYear, team, group, currentRank, competitionRank,
+        previousWindowRanks, rawCurrentRank, details);
   }
 
   /**
@@ -116,7 +123,8 @@ public record RatingEntry(
         protocolEntry.group(),
         currentRank,
         competitionRank,
-      previousWindowRanks,
-      rawCurrentRank);
+        previousWindowRanks,
+        rawCurrentRank,
+        calculationDetails);
   }
 }

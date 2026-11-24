@@ -9,9 +9,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
-import ru.fsork.config.RatingConfig;
 import ru.fsork.dto.CompetitionProtocol;
 import ru.fsork.dto.GroupResults;
+import ru.fsork.dto.RankCalculationDetails;
 import ru.fsork.dto.RatingEntry;
 import ru.fsork.dto.RatingSheet;
 import ru.fsork.dto.RatingSheets;
@@ -88,7 +88,8 @@ public class CurrentRankUpdateService {
             .withCompetitionRank(competitionRankOf(entry.participantId(), comparativeEntries))
             .withPreviousWindowRanks(windowCalculator.windowRanksOf(entry.participantId(), starts).stream()
                 .skip(1)
-                .toList()))
+                .toList())
+            .withCalculationDetails(detailsOf(entry.participantId(), comparativeEntries)))
         .toList();
     return new RatingSheet(previousSheet.series(), previousSheet.gender(), normalizer.normalize(withRatings));
   }
@@ -138,6 +139,11 @@ public class CurrentRankUpdateService {
   private static BigDecimal competitionRankOf(String participantId, Map<String, RatingEntry> comparativeEntries) {
     RatingEntry comparative = comparativeEntries.get(participantId);
     return comparative == null ? NO_COMPETITION_RANK : comparative.currentRank();
+  }
+
+  private static RankCalculationDetails detailsOf(String participantId, Map<String, RatingEntry> comparativeEntries) {
+    RatingEntry comparative = comparativeEntries.get(participantId);
+    return comparative == null ? null : comparative.calculationDetails();
   }
 
   private RatingEntry entryWithProtocolData(RatingEntry entry, RatingEntry comparative, int competitionYear) {

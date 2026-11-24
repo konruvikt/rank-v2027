@@ -30,6 +30,7 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import ru.fsork.dto.Gender;
 import ru.fsork.dto.RatingEntry;
 import ru.fsork.dto.RatingFileRequest;
+import ru.fsork.dto.RankCalculationDetails;
 import ru.fsork.dto.RatingSeries;
 import ru.fsork.dto.RatingSheet;
 import ru.fsork.dto.RatingSheets;
@@ -51,6 +52,7 @@ public class RatingExcelGeneratorService {
   private static final DateTimeFormatter GENERATED_AT_FORMAT = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss");
   private static final String NO_PREVIOUS_RATING = "отсутствует (первый ранг)";
   private static final int RANK_SCALE = 2;
+  private static final int MULTIPLIER_SCALE = 4;
   private static final String WINDOW_RANK_SEPARATOR = "х";
   private static final int FROZEN_COLUMNS = 3;
   private static final int FROZEN_ROWS = 1;
@@ -246,6 +248,22 @@ public class RatingExcelGeneratorService {
       BigDecimal rawRank = entry.rawCurrentRank().setScale(RANK_SCALE, RoundingMode.HALF_UP);
       setNumber(row, RatingColumn.RAW_RANK, rawRank.doubleValue());
     }
+    if (entry.calculationDetails() != null) {
+      writeCalculationDetails(row, entry.calculationDetails());
+    }
+  }
+
+  /**
+   * Промежуточные значения расчёта Ri для проверки: множитель выводится с большей точностью, чем ранги.
+   */
+  private static void writeCalculationDetails(Row row, RankCalculationDetails details) {
+    setNumber(row, RatingColumn.TIME_RATIO, scaled(details.timeRatio(), MULTIPLIER_SCALE));
+    setNumber(row, RatingColumn.COMPARATIVE_RANK, scaled(details.comparativeRank(), RANK_SCALE));
+    setNumber(row, RatingColumn.PLACE_MULTIPLIER, scaled(details.placeMultiplier(), MULTIPLIER_SCALE));
+  }
+
+  private static double scaled(BigDecimal value, int scale) {
+    return value.setScale(scale, RoundingMode.HALF_UP).doubleValue();
   }
 
   /**

@@ -24,6 +24,7 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import ru.fsork.dto.AgeGroup;
+import ru.fsork.dto.RankCalculationDetails;
 import ru.fsork.dto.RatingEntry;
 import ru.fsork.dto.RatingFileRequest;
 import ru.fsork.dto.WindowStart;
@@ -36,7 +37,8 @@ class RatingExcelGeneratorServiceTest {
   private static final List<String> HEADERS = List.of(
       "№", "Фамилия", "Имя", "Год рождения", "Команда", "Группа", "Текущий ранг", "Пред. ранг", "Изм. ранга",
       "Пред. место", "Изм. места", "Ранг предыдущих стартов", "Ранг соревнования участника",
-      "Текущий ранг без приведения к 100", "ID участника");
+      "Текущий ранг без приведения к 100", "Первый множитель: t_сравнит / t_участника", "Rсор",
+      "Третий множитель: 1 − k × ((S − 1) / (N − 1))", "ID участника");
   private static final int PLACE = 0;
   private static final int LAST_NAME = 1;
   private static final int RANK = 6;
@@ -47,7 +49,10 @@ class RatingExcelGeneratorServiceTest {
   private static final int WINDOW_RANKS = 11;
   private static final int COMPETITION_RANK = 12;
   private static final int RAW_RANK = 13;
-  private static final int ID = 14;
+  private static final int TIME_RATIO = 14;
+  private static final int COMPARATIVE_RANK = 15;
+  private static final int PLACE_MULTIPLIER = 16;
+  private static final int ID = 17;
 
   private static final String RANK_CHANGE_FORMAT = "+0.00;-0.00;0.00";
   private static final String PLACE_CHANGE_FORMAT = "+0;-0;\"-\"";
@@ -71,7 +76,7 @@ class RatingExcelGeneratorServiceTest {
   // ---------- структура листа ----------
 
   // Заголовки идут в заданном порядке: номер, фамилия, имя — в начале; «Ранг предыдущих стартов» (L), «Ранг соревнования
-  // участника» (M), «Текущий ранг без приведения к 100» (N) и «ID участника» (O) — в конце.
+  // участника» (M), «Текущий ранг без приведения к 100» (N), детали расчёта Ri (O–Q: первый множитель, Rсор, третий множитель) и «ID участника» (R) — в конце.
   @Test
   void headerRowHasShortTitlesWithWindowColumnAtTheEnd() throws IOException {
     Path file = generateFirstRating(RatingSheets.of(RatingSeries.FOREST, List.of(male("a", "Алексеев", "80"))));
@@ -107,8 +112,8 @@ class RatingExcelGeneratorServiceTest {
     }
   }
 
-  // Фильтр включён на весь диапазон таблицы: строки 1..N+1 и столбцы A..O (15 столбцов, включая «Ранг предыдущих стартов»).
-  // Для 3 участников диапазон A1:O4 (заголовок + 3 строки).
+  // Фильтр включён на весь диапазон таблицы: строки 1..N+1 и столбцы A..R (18 столбцов, включая детали расчёта).
+  // Для 3 участников диапазон A1:R4 (заголовок + 3 строки).
   @Test
   void autoFilterCoversHeaderAndAllRowsOfTheSheet() throws IOException {
     Path file = generateFirstRating(RatingSheets.of(RatingSeries.FOREST,
@@ -118,7 +123,7 @@ class RatingExcelGeneratorServiceTest {
       Sheet sheet = workbook.getSheet("Мужчины");
       String filterRef = ((org.apache.poi.xssf.usermodel.XSSFSheet) sheet).getCTWorksheet()
           .getAutoFilter().getRef();
-      assertEquals("A1:O4", filterRef);
+      assertEquals("A1:R4", filterRef);
     }
   }
 
@@ -136,7 +141,7 @@ class RatingExcelGeneratorServiceTest {
     }
   }
 
-  // Столбец ID участника содержит id участника; он стоит последним, после колонок Ri и ТР без нормировки.
+  // Столбец ID участника содержит id участника; он стоит последним, после колонок Ri, ТР без нормировки и деталей расчёта.
   @Test
   void participantIdIsWrittenAsLastColumn() throws IOException {
     Path file = generateFirstRating(RatingSheets.of(RatingSeries.FOREST, List.of(male("ab12", "Алексеев", "80"))));
@@ -162,7 +167,31 @@ class RatingExcelGeneratorServiceTest {
     }
   }
 
-  // Ri (ранг соревнования участника) сохраняется в кэш перед ID: 45,678 → 45,68; без Ri ячейка пустая.
+  // Детали расчёта пишутся между «Текущий ранг без приведения к 100» и «ID участника».
+  // Участник «a» (финишёр): первый множитель 0,947612 → 0,9476 (округление до 4 знаков); Rсор 82,4;
+  // третий множитель 1 − 0,075 = 0,925.
+  // Участник «x» (Rсор из таблицы): первый множитель 0,8571; третий множитель 1 − 0,15 = 0,85.
+  @Test
+  void rankCalculationDetailsAreWrittenBeforeIdColumn() throws IOException {
+    RatingEntry runner = male("a", "Алексеев", "80").withCalculationDetails(new RankCalculationDetails(
+        new BigDecimal("0.947612"), new BigDecimal("82.4"), new BigDecimal("0.925")));
+    RatingEntry tableRank = male("x", "Хромов", "60").withCalculationDetails(new RankCalculationDetails(
+        new BigDecimal("0.8571"), new BigDecimal("30"), new BigDecimal("0.85")));
+    Path file = generateFirstRating(RatingSheets.of(RatingSeries.FOREST, List.of(runner, tableRank)));
+
+    try (XSSFWorkbook workbook = open(file)) {
+      Sheet sheet = workbook.getSheet("Мужчины");
+      Row first = sheet.getRow(1);
+      assertEquals(0.9476, first.getCell(TIME_RATIO).getNumericCellValue(), 1e-9);
+      assertEquals(82.4, first.getCell(COMPARATIVE_RANK).getNumericCellValue(), 1e-9);
+      assertEquals(0.925, first.getCell(PLACE_MULTIPLIER).getNumericCellValue(), 1e-9);
+      Row second = sheet.getRow(2);
+      assertEquals(0.8571, second.getCell(TIME_RATIO).getNumericCellValue(), 1e-9);
+      assertEquals(0.85, second.getCell(PLACE_MULTIPLIER).getNumericCellValue(), 1e-9);
+      assertEquals("x", second.getCell(ID).getStringCellValue());
+    }
+  }
+
   @Test
   void competitionRankIsWrittenToCacheColumnBeforeId() throws IOException {
     RatingEntry withRi = new RatingEntry("a", "Имя", "Алексеев", 2000, "Лидер", AgeGroup.M18,

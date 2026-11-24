@@ -6,8 +6,6 @@ import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.NavigableMap;
-import java.util.TreeMap;
 import org.yaml.snakeyaml.Yaml;
 
 /**
@@ -63,6 +61,24 @@ public final class RatingConfig {
     return Collections.unmodifiableMap(result);
   }
 
+  /**
+   * Доля лучших участников группы для t_сравнит из секции rating.comparative-time.best-share.
+   *
+   * @return число больше 0 и не больше 1, например 0.67 (≈ 2/3)
+   */
+  public static BigDecimal comparativeTimeBestShare() {
+    return fractionOf("comparative-time.best-share", "Доля лучших для t_сравнит");
+  }
+
+  /**
+   * Доля участников группы для Rсор из секции rating.competition-rank.top-share.
+   *
+   * @return число больше 0 и не больше 1, например 0.34 (≈ 1/3)
+   */
+  public static BigDecimal competitionRankTopShare() {
+    return fractionOf("competition-rank.top-share", "Доля лучших для Rсор");
+  }
+
   private static BigDecimal fractionOf(String key, String title) {
     BigDecimal value = nonNegativeDecimal(key, title);
     if (value.signum() == 0 || value.compareTo(BigDecimal.ONE) > 0) {
@@ -70,17 +86,6 @@ public final class RatingConfig {
           title + " в файле " + CONFIG_FILE + " должна быть больше 0 и не больше 1");
     }
     return value;
-  }
-
-  private static NavigableMap<Integer, Integer> intTable(String key, String title) {
-    NavigableMap<Integer, Integer> result = new TreeMap<>();
-    tableSection(key, title).forEach((minCount, value) ->
-        result.put(parseInt(minCount, title), parseInt(value, title)));
-    if (result.firstKey() != 1) {
-      throw new IllegalStateException(
-          "Таблица «" + title + "» в файле " + CONFIG_FILE + " должна начинаться с ключа 1");
-    }
-    return Collections.unmodifiableNavigableMap(result);
   }
 
   private static Map<?, ?> tableSection(String key, String title) {

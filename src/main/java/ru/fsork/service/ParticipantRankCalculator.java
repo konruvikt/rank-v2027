@@ -5,9 +5,12 @@ import java.math.MathContext;
 import java.math.RoundingMode;
 import java.util.List;
 import java.util.Objects;
+import ru.fsork.config.RatingConfig;
 import ru.fsork.dto.AgeGroup;
+import ru.fsork.dto.GroupComparativeRank;
 import ru.fsork.dto.GroupResults;
 import ru.fsork.dto.ParticipantResult;
+import ru.fsork.dto.RankCalculationDetails;
 import ru.fsork.dto.RatingEntry;
 import ru.fsork.dto.RatingSheet;
 
@@ -17,9 +20,8 @@ import ru.fsork.dto.RatingSheet;
 public class ParticipantRankCalculator {
 
   private static final int RANK_SCALE = 2;
-  // Доля участников группы, по которой берётся t_сравнит: 2/3, округление вниз, но не меньше одного.
-  private static final int COMPARATIVE_TIME_SHARE_NUMERATOR = 2;
-  private static final int COMPARATIVE_TIME_SHARE_DENOMINATOR = 3;
+
+  private final BigDecimal comparativeTimeBestShare = RatingConfig.comparativeTimeBestShare();
 
   private final CompetitionRankCalculator competitionRankCalculator = new CompetitionRankCalculator();
 
@@ -49,19 +51,25 @@ public class ParticipantRankCalculator {
       return List.of();
     }
     AgeGroup group = groupResults.group();
-    BigDecimal comparativeRank = competitionRankCalculator.calculate(groupResults, ratingSheet, statusCoefficient)
-        .comparativeRank();
+    GroupComparativeRank comparative = competitionRankCalculator.calculate(groupResults, ratingSheet, statusCoefficient);
     BigDecimal comparativeTime = averageTimeOfBest(finishers);
     BigDecimal competitorsDivisor = BigDecimal.valueOf(Math.max(finishers.size(), 2) - 1);
     return finishers.stream()
-        .map(participant -> new RatingEntry(
-            participant.participantId(),
-            participant.firstName(),
-            participant.lastName(),
-            participant.birthYear(),
-            participant.team(),
-            group,
-            rankOf(participant, comparativeTime, comparativeRank, k, competitorsDivisor)))
+        .map(participant -> {
+          BigDecimal timeRatio = comparativeTime.divide(participantTimeOf(participant), MathContext.DECIMAL64);
+          BigDecimal placeMultiplier = placeMultiplierOf(participant, k, competitorsDivisor);
+          RankCalculationDetails details = new RankCalculationDetails(timeRatio, comparative.comparativeRank(),
+              placeMultiplier);
+          return new RatingEntry(
+              participant.participantId(),
+              participant.firstName(),
+              participant.lastName(),
+              participant.birthYear(),
+              participant.team(),
+              group,
+              rankOf(timeRatio, comparative.comparativeRank(), placeMultiplier))
+              .withCalculationDetails(details);
+        })
         .toList();
   }
 
@@ -88,22 +96,32 @@ public class ParticipantRankCalculator {
     return sum.divide(BigDecimal.valueOf(bestCount), MathContext.DECIMAL64);
   }
 
-  private static int bestCount(int finishersCount) {
-    return Math.max(1, finishersCount * COMPARATIVE_TIME_SHARE_NUMERATOR / COMPARATIVE_TIME_SHARE_DENOMINATOR);
+  private int bestCount(int finishersCount) {
+    return Math.max(1, BigDecimal.valueOf(finishersCount).multiply(comparativeTimeBestShare)
+        .setScale(0, RoundingMode.DOWN).intValue());
   }
 
-  private static BigDecimal rankOf(
-      ParticipantResult participant,
-      BigDecimal comparativeTime,
-      BigDecimal comparativeRank,
-      BigDecimal k,
+  /**
+   * Третий множитель 1 − k × ((S − 1) / (N − 1)) без округления: при расчёте Ri используется полная точность.
+   */
+  private static BigDecimal placeMultiplierOf(ParticipantResult participant, BigDecimal k,
       BigDecimal competitorsDivisor) {
-    BigDecimal participantTime = BigDecimal.valueOf(participant.time().getSeconds());
-    BigDecimal placePenalty = k.multiply(BigDecimal.valueOf(participant.place() - 1L))
+    BigDecimal share = k.multiply(BigDecimal.valueOf(participant.place() - 1L))
         .divide(competitorsDivisor, MathContext.DECIMAL64);
-    return comparativeTime.divide(participantTime, MathContext.DECIMAL64)
+    return BigDecimal.ONE.subtract(share);
+  }
+
+  private static BigDecimal participantTimeOf(ParticipantResult participant) {
+    return BigDecimal.valueOf(participant.time().getSeconds());
+  }
+
+  /**
+   * Ri = первый множитель × Rсор × третий множитель: множители берутся без округления.
+   */
+  private static BigDecimal rankOf(BigDecimal timeRatio, BigDecimal comparativeRank, BigDecimal placeMultiplier) {
+    return timeRatio
         .multiply(comparativeRank)
-        .multiply(BigDecimal.ONE.subtract(placePenalty))
+        .multiply(placeMultiplier)
         .setScale(RANK_SCALE, RoundingMode.HALF_UP);
   }
 }

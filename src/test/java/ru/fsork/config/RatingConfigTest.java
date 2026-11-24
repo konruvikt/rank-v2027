@@ -28,4 +28,11 @@ class RatingConfigTest {
     assertEquals(0, new BigDecimal("50").compareTo(table.get("55")));
     assertEquals(0, new BigDecimal("10").compareTo(table.get("80")));
   }
+
+  // Доли из rating.comparative-time и rating.competition-rank: 0.67 (≈ 2/3) и 0.34 (≈ 1/3) участников группы.
+  @Test
+  void comparativeTimeAndCompetitionRankShareAreReadFromConfig() {
+    assertEquals(0, new BigDecimal("0.67").compareTo(RatingConfig.comparativeTimeBestShare()));
+    assertEquals(0, new BigDecimal("0.34").compareTo(RatingConfig.competitionRankTopShare()));
+  }
 }

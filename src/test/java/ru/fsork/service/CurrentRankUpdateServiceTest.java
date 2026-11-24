@@ -1,6 +1,7 @@
 package ru.fsork.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -17,6 +18,7 @@ import ru.fsork.dto.Gender;
 import ru.fsork.dto.GroupResults;
 import ru.fsork.dto.ParticipantResult;
 import ru.fsork.dto.ParticipantStatus;
+import ru.fsork.dto.RankCalculationDetails;
 import ru.fsork.dto.RatingEntry;
 import ru.fsork.dto.RatingSeries;
 import ru.fsork.dto.RatingSheet;
@@ -49,9 +51,9 @@ class CurrentRankUpdateServiceTest {
     assertEquals(new BigDecimal("0.00"), competitionRankOf(result, "p1"));
   }
 
-  // Единственный финишёр M18: ТР = 103,00 → лидер листа нормируется до 100,00. Ri остаётся 103,00 (нормировка не трогает кэш).
-  // Rсор = 100 × 1,03 = 103,00 (поправка на статус 0,03). Одиночный финишёр: Ri = 1 × 103 × (1 − 0,15 × 0 / 1) = 103,00.
-  // История пуста → окно из одного старта, n = 1 → ТР = 103,00 до нормировки.
+  // Единственный финишёр M18: ТР = 100,00 → лидер листа нормируется до 100,00. Ri = 100,00.
+  // Rсор = 100 × 1,00 = 100,00 (коэффициент клубного кубка). Одиночный финишёр: Ri = 1 × 100 × (1 − 0,15 × 0 / 1) = 100,00.
+  // История пуста → окно из одного старта, n = 1 → ТР = 100,00.
   @Test
   void competitionRankOfFinisherIsCalculatedFromActualPreviousRating() {
     RatingSheets previous = sheet(RatingSeries.FOREST, rating("p1", AgeGroup.M18, "100"));
@@ -60,24 +62,25 @@ class CurrentRankUpdateServiceTest {
 
     RatingSheets result = service.update(protocol, previous, List.of());
 
-    assertEquals(new BigDecimal("103.00"), competitionRankOf(result, "p1"));
+    assertEquals(new BigDecimal("100.00"), competitionRankOf(result, "p1"));
     assertEquals(new BigDecimal("100.00"), rankOf(result, "p1"));
   }
 
-  // Тот же участник, что и в olderStartsAreWeightedByWindowCoefficientsAndCurrentStartIsIncluded: сырой ТР = (103 + 100) / 2 = 101,50.
-  // Колонка «Текущий ранг без приведения к 100» хранит это значение до нормировки, а «Текущий ранг» — 100,00 после неё.
+  // Участник p1 с историей: окно (от нового к старому) — текущий Ri 100 × 1; предыдущий Ri 200 × 0,75 = 150;
+  // самый старый Ri 400 × 0,5 = 200. n = 2 → лучшие 200 и 150 → сырой ТР = (200 + 150) / 2 = 175,00.
+  // Единственный участник листа — лидер → ТР = 100,00 после нормировки. Сырой ТР хранится рядом с нормированным.
   @Test
   void rawRankBeforeNormalizationIsKeptNextToNormalizedRank() {
     RatingSheets previous = sheet(RatingSeries.FOREST, rating("p1", AgeGroup.M18, "100"));
     List<RatingSheets> history = List.of(
-        sheet(RatingSeries.FOREST, cached("p1", AgeGroup.M18, "200", "200")),
-        sheet(RatingSeries.FOREST, cached("p1", AgeGroup.M18, "100", "100")));
+        sheet(RatingSeries.FOREST, cached("p1", AgeGroup.M18, "400", "400")),
+        sheet(RatingSeries.FOREST, cached("p1", AgeGroup.M18, "200", "200")));
     CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
         group(AgeGroup.M18, finished("p1", 1, 100)));
 
     RatingSheets result = service.update(protocol, previous, history);
 
-    assertEquals(new BigDecimal("101.50"), entryOf(result, "p1").rawCurrentRank());
+    assertEquals(new BigDecimal("175.00"), entryOf(result, "p1").rawCurrentRank());
     assertEquals(new BigDecimal("100.00"), rankOf(result, "p1"));
   }
 
@@ -95,8 +98,8 @@ class CurrentRankUpdateServiceTest {
     assertEquals(List.of("100.00х0.75"), formattedWindowRanksOf(result, "p1"));
   }
 
-  // Текущий старт и две записи истории для p1 (от нового к старому): текущий Ri 103; предыдущий Ri 100; самый старый Ri 200.
-  // Взвешенные значения: 103 × 1 = 103; 100 × 0,75 = 75; 200 × 0,5 = 100. n = 2 → сырой ТР = (103 + 100) / 2 = 101,50.
+  // Текущий старт и две записи истории для p1 (от старого к новому): текущий Ri 100; предыдущий Ri 100; самый старый Ri 200.
+  // Взвешенные значения: 100 × 1 = 100; 100 × 0,75 = 75; 200 × 0,5 = 100. n = 2 → сырой ТР = (100 + 100) / 2 = 100,00.
   // В колонку «Ранг предыдущих стартов» попадают только прошлые старты: 100 × 0,75 и 200 × 0,5.
   // Единственный участник листа — лидер → ТР = 100,00.
   @Test
@@ -111,7 +114,7 @@ class CurrentRankUpdateServiceTest {
     RatingSheets result = service.update(protocol, previous, history);
 
     assertEquals(List.of("100.00х0.75", "200.00х0.50"), formattedWindowRanksOf(result, "p1"));
-    assertEquals(new BigDecimal("103.00"), competitionRankOf(result, "p1"));
+    assertEquals(new BigDecimal("100.00"), competitionRankOf(result, "p1"));
     assertEquals(new BigDecimal("100.00"), rankOf(result, "p1"));
   }
 
@@ -147,7 +150,7 @@ class CurrentRankUpdateServiceTest {
 
   // Участник p1 в листе: М16, год рождения 2010 (допустим в М16: 2026 − 16 = 2010), ТР 100.
   // В этом старте выступил в М18: 2010 ≥ 2008, для М18 год допустим. Группа в листе обновляется на М18.
-  // Rсор = 100 × 1,03 = 103,00; единственный финишёр → Ri = 103,00; единственный участник листа — лидер → ТР = 100,00.
+  // Rсор = 100 × 1,00 = 100,00; единственный финишёр → Ri = 100,00; единственный участник листа — лидер → ТР = 100,00.
   @Test
   void changedGroupIsValidatedBySheetBirthYearAndNewGroupIsTakenIntoSheet() {
     RatingSheets previous = sheet(RatingSeries.FOREST, new RatingEntry("p1", "Имя", "Фамилия", 2010, "Лидер",
@@ -257,6 +260,25 @@ class CurrentRankUpdateServiceTest {
     assertThrows(NullPointerException.class, () -> service.update(protocol, null, List.of()));
   }
 
+  // p1 финишировал (ТР 100), p2 не стартовал. Детали расчёта есть у p1: первый множитель = 600 / 600 = 1, Rсор = 100 × 1,00 = 100,00,
+  // третий множитель = 1 (один финишёр: S = 1, N принимается 2).
+  // У p2 деталей нет: в этом старте ему Ri не рассчитывался.
+  @Test
+  void calculationDetailsAreKeptOnlyForParticipantsWhoRanInStart() {
+    RatingSheets previous = sheet(RatingSeries.FOREST, rating("p1", AgeGroup.M18, "100"),
+        rating("p2", AgeGroup.M18, "50"));
+    CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
+        group(AgeGroup.M18, finished("p1", 1, 600), didNotStart("p2")));
+
+    RatingSheets result = service.update(protocol, previous, List.of());
+
+    RankCalculationDetails details = entryOf(result, "p1").calculationDetails();
+    assertEquals(0, BigDecimal.ONE.compareTo(details.timeRatio()));
+    assertEquals(0, new BigDecimal("100.00").compareTo(details.comparativeRank()));
+    assertEquals(0, BigDecimal.ONE.compareTo(details.placeMultiplier()));
+    assertNull(entryOf(result, "p2").calculationDetails());
+  }
+
   private static BigDecimal rankOf(RatingSheets sheet, String participantId) {
     return entryOf(sheet, participantId).currentRank();
   }
@@ -300,7 +322,7 @@ class CurrentRankUpdateServiceTest {
   private static CompetitionProtocol protocol(StartType startType, RatingSeries series, GroupResults... groups) {
     Competition competition = new Competition(
         "Тестовые соревнования", LocalDate.of(2026, 1, 1), startType, series,
-        CompetitionLevel.KARELIA_CHAMPIONSHIP);
+        CompetitionLevel.KARELIA_CLUB_CUP);
     return new CompetitionProtocol(competition, List.of(groups));
   }
 
@@ -315,5 +337,9 @@ class CurrentRankUpdateServiceTest {
   private static ParticipantResult finished(String id, int place, long seconds, Integer birthYear, String team) {
     return new ParticipantResult(id, "Имя", "Фамилия", birthYear, team, ParticipantStatus.FINISHED, place,
         Duration.ofSeconds(seconds));
+  }
+
+  private static ParticipantResult didNotStart(String id) {
+    return new ParticipantResult(id, "Имя", "Фамилия", 2000, "Лидер", ParticipantStatus.DID_NOT_START, null, null);
   }
 }
