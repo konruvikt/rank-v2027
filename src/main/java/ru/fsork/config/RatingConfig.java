@@ -52,24 +52,6 @@ public final class RatingConfig {
   }
 
   /**
-   * Таблица количества лучших для t_сравнит из секции rating.comparative-time-best-count.
-   *
-   * @return карта «минимальное число участников → сколько лучших брать», отсортированная по ключу
-   */
-  public static NavigableMap<Integer, Integer> comparativeTimeBestCount() {
-    return intTable("comparative-time-best-count", "Количество лучших для t_сравнит");
-  }
-
-  /**
-   * Таблица количества лучших в ТР для Rсор из секции rating.competition-rank-top-count.
-   *
-   * @return карта «минимальное число участников → сколько лучших брать», отсортированная по ключу
-   */
-  public static NavigableMap<Integer, Integer> competitionRankTopCount() {
-    return intTable("competition-rank-top-count", "Количество лучших в ТР для Rсор");
-  }
-
-  /**
    * Таблица «Ранг возрастной группы» из секции rating.age-group-rank.
    *
    * @return карта «ключ группы → ранг», например «21» → 85, «21A» → 70 (см. {@link ru.fsork.dto.AgeGroup#ageGroupRankKey()})

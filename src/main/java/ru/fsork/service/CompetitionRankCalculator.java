@@ -6,7 +6,6 @@ import java.math.RoundingMode;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.NavigableMap;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import ru.fsork.config.RatingConfig;
@@ -24,8 +23,9 @@ import ru.fsork.dto.RatingSheet;
 public class CompetitionRankCalculator {
 
   private static final int RANK_SCALE = 2;
+  // Доля участников группы, по которой берётся ТР для Rсор: 1/3, округление вниз, но не меньше одного.
+  private static final int TOP_SHARE_DIVISOR = 3;
 
-  private final NavigableMap<Integer, Integer> topCountTable = RatingConfig.competitionRankTopCount();
   private final Map<String, BigDecimal> ageGroupRankTable = RatingConfig.ageGroupRank();
 
   /**
@@ -82,8 +82,8 @@ public class CompetitionRankCalculator {
         .toList();
   }
 
-  private int topCount(int competitorsCount) {
-    return topCountTable.floorEntry(competitorsCount).getValue();
+  private static int topCount(int competitorsCount) {
+    return Math.max(1, competitorsCount / TOP_SHARE_DIVISOR);
   }
 
   private static BigDecimal averageOf(List<BigDecimal> values) {

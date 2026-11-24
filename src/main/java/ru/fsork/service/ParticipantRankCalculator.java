@@ -4,9 +4,7 @@ import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
 import java.util.List;
-import java.util.NavigableMap;
 import java.util.Objects;
-import ru.fsork.config.RatingConfig;
 import ru.fsork.dto.AgeGroup;
 import ru.fsork.dto.GroupResults;
 import ru.fsork.dto.ParticipantResult;
@@ -19,9 +17,11 @@ import ru.fsork.dto.RatingSheet;
 public class ParticipantRankCalculator {
 
   private static final int RANK_SCALE = 2;
+  // Доля участников группы, по которой берётся t_сравнит: 2/3, округление вниз, но не меньше одного.
+  private static final int COMPARATIVE_TIME_SHARE_NUMERATOR = 2;
+  private static final int COMPARATIVE_TIME_SHARE_DENOMINATOR = 3;
 
   private final CompetitionRankCalculator competitionRankCalculator = new CompetitionRankCalculator();
-  private final NavigableMap<Integer, Integer> bestCountTable = RatingConfig.comparativeTimeBestCount();
 
   /**
    * Рассчитывает Ri = (t_сравнит / t_участника) × Rсор × (1 − k × ((S − 1) / (N − 1))).
@@ -88,8 +88,8 @@ public class ParticipantRankCalculator {
     return sum.divide(BigDecimal.valueOf(bestCount), MathContext.DECIMAL64);
   }
 
-  private int bestCount(int finishersCount) {
-    return bestCountTable.floorEntry(finishersCount).getValue();
+  private static int bestCount(int finishersCount) {
+    return Math.max(1, finishersCount * COMPARATIVE_TIME_SHARE_NUMERATOR / COMPARATIVE_TIME_SHARE_DENOMINATOR);
   }
 
   private static BigDecimal rankOf(

@@ -26,52 +26,52 @@ class CompetitionRankCalculatorTest {
 
   private final CompetitionRankCalculator calculator = new CompetitionRankCalculator();
 
-  // Группа из 5 участников: берутся все ТР (50, 40, 30, 20, 10), среднее 30; Rсор = 30 × 1,03 = 30,90.
+  // Группа из 5 участников: ⌊5/3⌋ = 1 лучший ТР (50), Rсор = 50 × 1,03 = 51,50.
   @Test
-  void groupOfFiveUsesAllParticipantsAndAppliesStatusCoefficient() {
+  void groupOfFiveUsesOneBestCurrentRankAndAppliesStatusCoefficient() {
     GroupResults group = group(AgeGroup.M16, finishedList(5));
     RatingSheet sheet = sheet(ranks(50, 40, 30, 20, 10));
 
     GroupComparativeRank result = calculator.calculate(group, sheet, STATUS_COEFFICIENT);
 
     assertEquals(AgeGroup.M16, result.group());
-    assertEquals(new BigDecimal("30.90"), result.comparativeRank());
+    assertEquals(new BigDecimal("51.50"), result.comparativeRank());
   }
 
-  // Группа из 9 участников: берутся 7 лучших ТР (90..30), среднее 60; Rсор = 60 × 1,03 = 61,80.
+  // Группа из 9 участников: ⌊9/3⌋ = 3 лучших ТР (90, 80, 70), среднее 80; Rсор = 80 × 1,03 = 82,40.
   @Test
-  void groupOfNineUsesSevenBestCurrentRanks() {
+  void groupOfNineUsesThreeBestCurrentRanks() {
     GroupResults group = group(AgeGroup.M18, finishedList(9));
     RatingSheet sheet = sheet(ranks(90, 80, 70, 60, 50, 40, 30, 20, 10));
 
     GroupComparativeRank result = calculator.calculate(group, sheet, STATUS_COEFFICIENT);
 
-    assertEquals(new BigDecimal("61.80"), result.comparativeRank());
+    assertEquals(new BigDecimal("82.40"), result.comparativeRank());
   }
 
-  // Группа из 8 участников: берутся 6 лучших ТР (80..30), среднее 55; Rсор = 55 × 1,03 = 56,65.
+  // Группа из 8 участников: ⌊8/3⌋ = 2 лучших ТР (80, 70), среднее 75; Rсор = 75 × 1,03 = 77,25.
   @Test
-  void groupOfSevenOrEightUsesSixBestCurrentRanks() {
+  void groupOfEightUsesTwoBestCurrentRanks() {
     GroupResults group = group(AgeGroup.M18, finishedList(8));
     RatingSheet sheet = sheet(ranks(80, 70, 60, 50, 40, 30, 20, 10));
+
+    GroupComparativeRank result = calculator.calculate(group, sheet, STATUS_COEFFICIENT);
+
+    assertEquals(new BigDecimal("77.25"), result.comparativeRank());
+  }
+
+  // Группа из 6 участников: ⌊6/3⌋ = 2 лучших ТР (60, 50), среднее 55; Rсор = 55 × 1,03 = 56,65.
+  @Test
+  void groupOfSixUsesTwoBestCurrentRanks() {
+    GroupResults group = group(AgeGroup.M18, finishedList(6));
+    RatingSheet sheet = sheet(ranks(60, 50, 40, 30, 20, 10));
 
     GroupComparativeRank result = calculator.calculate(group, sheet, STATUS_COEFFICIENT);
 
     assertEquals(new BigDecimal("56.65"), result.comparativeRank());
   }
 
-  // Группа из 6 участников: берутся 5 лучших ТР (60..20), среднее 40; Rсор = 40 × 1,03 = 41,20.
-  @Test
-  void groupOfSixUsesFiveBestCurrentRanks() {
-    GroupResults group = group(AgeGroup.M18, finishedList(6));
-    RatingSheet sheet = sheet(ranks(60, 50, 40, 30, 20, 10));
-
-    GroupComparativeRank result = calculator.calculate(group, sheet, STATUS_COEFFICIENT);
-
-    assertEquals(new BigDecimal("41.20"), result.comparativeRank());
-  }
-
-  // Снятый участник (ТР 100) учитывается в N = 6 и входит в топ-5: среднее (100+50+40+30+20)/5 = 48; Rсор = 48 × 1,03 = 49,44.
+  // Снятый участник (ТР 100) учитывается в N = 6 и входит в топ-2: среднее (100+50)/2 = 75; Rсор = 75 × 1,03 = 77,25.
   @Test
   void disqualifiedParticipantCountsAndCanBeInTop() {
     List<ParticipantResult> participants = new ArrayList<>(finishedList(6));
@@ -81,10 +81,10 @@ class CompetitionRankCalculatorTest {
 
     GroupComparativeRank result = calculator.calculate(group, sheet, STATUS_COEFFICIENT);
 
-    assertEquals(new BigDecimal("49.44"), result.comparativeRank());
+    assertEquals(new BigDecimal("77.25"), result.comparativeRank());
   }
 
-  // Не стартовавший (ТР 1000) не учитывается: N = 6, топ-5 из ТР 60..10 - среднее 40; Rсор = 40 × 1,03 = 41,20.
+  // Не стартовавший (ТР 1000) не учитывается: N = 6, топ-2 из ТР 60..10 - среднее (60+50)/2 = 55; Rсор = 55 × 1,03 = 56,65.
   @Test
   void didNotStartParticipantIsExcludedFromCountAndRanking() {
     List<ParticipantResult> participants = new ArrayList<>(finishedList(6));
@@ -95,7 +95,7 @@ class CompetitionRankCalculatorTest {
 
     GroupComparativeRank result = calculator.calculate(group, new RatingSheet(RatingSeries.FOREST, Gender.MALE, entries), STATUS_COEFFICIENT);
 
-    assertEquals(new BigDecimal("41.20"), result.comparativeRank());
+    assertEquals(new BigDecimal("56.65"), result.comparativeRank());
   }
 
   // Группа из одного участника: Rсор = его ТР 42 × 1,03 = 43,26.
@@ -109,15 +109,15 @@ class CompetitionRankCalculatorTest {
     assertEquals(new BigDecimal("43.26"), result.comparativeRank());
   }
 
-  // Среднее (10+10+11)/3 = 10,3333… × 1,03 = 10,6433…; проверяем округление до двух знаков: 10,64.
+  // Группа из 3 участников: ⌊3/3⌋ = 1 лучший ТР (10,5); Rсор = 10,5 × 1,03 = 10,815, округление до двух знаков: 10,82.
   @Test
   void resultIsRoundedToTwoDecimalPlaces() {
     GroupResults group = group(AgeGroup.M18, finishedList(3));
-    RatingSheet sheet = sheet(ranks(10, 10, 11));
+    RatingSheet sheet = sheet(rating("p1", "10.5"), rating("p2", "10"), rating("p3", "10"));
 
     GroupComparativeRank result = calculator.calculate(group, sheet, STATUS_COEFFICIENT);
 
-    assertEquals(new BigDecimal("10.64"), result.comparativeRank());
+    assertEquals(new BigDecimal("10.82"), result.comparativeRank());
   }
 
   // Нет ни одного ТР в листе ранга: Rсор берётся из таблицы для 12 лет - 30.

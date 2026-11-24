@@ -74,9 +74,9 @@ class ParticipantRankCalculatorTest {
     assertRank(new BigDecimal("41.36"), find(result, "p2"));
   }
 
-  // Девять финишировавших: X = 5 лучших (600..640), t_сравнит = 620. Лидер: 620/600 × 65 = 67,17.
+  // Девять финишировавших: 2/3 от 9 = 6 лучших (600..650), t_сравнит = 625. Лидер: 625/600 × 65 = 67,71.
   @Test
-  void comparativeTimeUsesFiveBestWhenNineFinished() {
+  void comparativeTimeUsesTwoThirdsOfFinishersWhenNineFinished() {
     List<ParticipantResult> participants = new ArrayList<>();
     for (int place = 1; place <= 9; place++) {
       participants.add(finished("p" + place, place, 590 + place * 10));
@@ -85,7 +85,7 @@ class ParticipantRankCalculatorTest {
 
     List<RatingEntry> result = calculator.calculate(group, sheet(), SEPARATE_START_K, STATUS_COEFFICIENT);
 
-    assertRank(new BigDecimal("67.17"), find(result, "p1"));
+    assertRank(new BigDecimal("67.71"), find(result, "p1"));
   }
 
   // Не стартовавший и снятый не входят в N и не получают Ri: N = 2, поэтому у p2 по-прежнему 50,23.
