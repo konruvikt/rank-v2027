@@ -29,7 +29,7 @@ import ru.fsork.dto.StartType;
 // Для изоляции одного множителя используется k = 0 там, где третий множитель не нужен.
 class RatingBalanceTest {
 
-  // Коэффициент статуса 1,00 (клубный кубок Карелии, README 4.2): Rсор = средний ТР лучших без поправки уровня.
+  // Коэффициент статуса 1,00 — нейтральный множитель: Rсор = средний ТР лучших без поправки уровня.
   private static final BigDecimal STATUS_COEFFICIENT = new BigDecimal("1.00");
   // Раздельный старт (README 3): k = 0,15.
   private static final BigDecimal SEPARATE_START_K = new BigDecimal("0.15");
@@ -109,8 +109,9 @@ class RatingBalanceTest {
 
   // Rсор берётся из ТР предыдущего протокола (лист до старта), а не из результатов текущего старта.
   // 9 финишёров (p1…p9, ТР 100 … 20), один не стартовавший p10 с ТР 1000 — он не входит в N.
-  // N = 9 → 3 лучших ТР из предыдущего листа: (100 + 90 + 80) / 3 = 90 → Rсор = 92,70.
-  // Все времена равны 600 с, поэтому отношение времён = 1, S = 1 → третий множитель = 1, Ri лидера p1 = Rсор = 90,00.
+  // N = 9 → 3 лучших ТР из предыдущего листа: (100 + 90 + 80) / 3 = 90 → сырой Rсор = 90,00.
+  // Старт клубного кубка Карелии: коэффициент статуса 1,10 (CompetitionLevel) → Rсор = 90 × 1,10 = 99,00.
+  // Все времена равны 600 с, поэтому отношение времён = 1, S = 1 → третий множитель = 1, Ri лидера p1 = Rсор = 99,00.
   // Если бы брались 7 лучших (среднее 70) или все 9 (среднее 60), значение было бы другим.
   @Test
   void competitionRankUsesThreeBestPreviousRatingsOfParticipantsCountedInProtocol() {
@@ -128,8 +129,8 @@ class RatingBalanceTest {
     RatingSheets updated = new CurrentRankUpdateService().update(protocol, previousSheets, List.of());
 
     BigDecimal leaderRi = entryOf(updated, "p1").competitionRank();
-    assertEquals(0, new BigDecimal("90.00").compareTo(leaderRi),
-        () -> "Ri лидера должен быть Rсор 90,00 (3 лучших ТР предыдущего листа), получено " + leaderRi);
+    assertEquals(0, new BigDecimal("99.00").compareTo(leaderRi),
+        () -> "Ri лидера должен быть Rсор 99,00 (3 лучших ТР предыдущего листа × 1,10), получено " + leaderRi);
   }
 
   // Хорошо пробежавшие (проигрыш победителю до 3%) получают Rсор × (t_сравнит / t) выше своего ТР, кроме лидера.

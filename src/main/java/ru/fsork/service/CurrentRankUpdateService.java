@@ -91,7 +91,17 @@ public class CurrentRankUpdateService {
                 .toList())
             .withCalculationDetails(detailsOf(entry.participantId(), comparativeEntries)))
         .toList();
-    return new RatingSheet(previousSheet.series(), previousSheet.gender(), normalizer.normalize(withRatings));
+    return new RatingSheet(previousSheet.series(), previousSheet.gender(),
+        normalizer.normalize(withoutZeroRank(withRatings)));
+  }
+
+  /**
+   * Участники с ТР 0 исключаются из ранга: за окно у них не набралось ни одного зачтённого результата.
+   */
+  private static List<RatingEntry> withoutZeroRank(List<RatingEntry> entries) {
+    return entries.stream()
+        .filter(entry -> entry.currentRank().signum() > 0)
+        .toList();
   }
 
   /**
