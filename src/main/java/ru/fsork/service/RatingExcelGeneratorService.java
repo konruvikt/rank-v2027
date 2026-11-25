@@ -15,6 +15,7 @@ import java.time.format.DateTimeParseException;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Matcher;
@@ -208,6 +209,12 @@ public class RatingExcelGeneratorService {
     return standings;
   }
 
+  // Имя и фамилия пишутся в одном регистре: первая буква заглавная, остальные строчные.
+  private static String capitalized(String name) {
+    String lower = name.toLowerCase(Locale.ROOT);
+    return lower.isEmpty() ? lower : lower.substring(0, 1).toUpperCase(Locale.ROOT) + lower.substring(1);
+  }
+
   private static void writeHeader(Sheet sheet, CellStyle style) {
     Row header = sheet.createRow(0);
     for (RatingColumn column : RatingColumn.values()) {
@@ -220,8 +227,8 @@ public class RatingExcelGeneratorService {
   private static void writeEntry(Row row, int place, RatingEntry entry, Map<String, PreviousStanding> previousById,
       int participants, RatingSeries series, RatingExcelStyles styles) {
     setNumber(row, RatingColumn.PLACE, place);
-    setText(row, RatingColumn.LAST_NAME, entry.lastName());
-    setText(row, RatingColumn.FIRST_NAME, entry.firstName());
+    setText(row, RatingColumn.LAST_NAME, capitalized(entry.lastName()));
+    setText(row, RatingColumn.FIRST_NAME, capitalized(entry.firstName()));
     if (entry.birthYear() != null) {
       setNumber(row, RatingColumn.BIRTH_YEAR, entry.birthYear());
     }

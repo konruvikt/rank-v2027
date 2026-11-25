@@ -43,6 +43,7 @@ class RatingExcelGeneratorServiceTest {
       "Третий множитель: 1 − k × ((S − 1) / (N − 1))", "ID участника");
   private static final int PLACE = 0;
   private static final int LAST_NAME = 1;
+  private static final int FIRST_NAME = 2;
   private static final int RANK = 6;
   private static final int PREVIOUS_RANK = 7;
   private static final int RANK_CHANGE = 8;
@@ -302,6 +303,27 @@ class RatingExcelGeneratorServiceTest {
       for (int column = PREVIOUS_RANK; column <= PLACE_CHANGE; column++) {
         assertTrue(isBlank(newcomer, column), "Столбец " + column + " должен быть пуст у нового участника");
       }
+    }
+  }
+
+  // Имя и фамилия сопоставляются без учёта регистра, но в файл пишутся с одной заглавной буквой:
+  // «КОНДРАТОВ» → «Кондратов», «виктор» → «Виктор». Регистр в данных участника не влияет на расчёт.
+  @Test
+  void lastAndFirstNameAreWrittenWithSingleCapitalLetter() throws IOException {
+    RatingEntry entry = new RatingEntry("k", "ВИКТОР", "КОНДРАТОВ", 1980, "Лидер", AgeGroup.M21,
+        new BigDecimal("50"));
+    RatingEntry lowercase = new RatingEntry("l", "анна", "петрова", 1990, "Лидер", AgeGroup.M21,
+        new BigDecimal("40"));
+    RatingSheets current = RatingSheets.of(RatingSeries.FOREST, List.of(entry, lowercase));
+
+    Path file = generateWithPrevious(current, RatingSheets.of(RatingSeries.FOREST, List.of()));
+
+    try (XSSFWorkbook workbook = open(file)) {
+      Sheet sheet = workbook.getSheet("Мужчины");
+      assertEquals("Кондратов", sheet.getRow(1).getCell(LAST_NAME).getStringCellValue());
+      assertEquals("Виктор", sheet.getRow(1).getCell(FIRST_NAME).getStringCellValue());
+      assertEquals("Петрова", sheet.getRow(2).getCell(LAST_NAME).getStringCellValue());
+      assertEquals("Анна", sheet.getRow(2).getCell(FIRST_NAME).getStringCellValue());
     }
   }
 
