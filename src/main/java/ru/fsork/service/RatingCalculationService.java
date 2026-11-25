@@ -67,9 +67,10 @@ public class RatingCalculationService {
         config.startType(), history.latestRating());
     CompetitionProtocol protocolWithIds = idAssigner.assignIds(protocol);
     RatingSheets rating = rankUpdater.update(protocolWithIds, history.latestRating(), history.starts());
+    List<WindowStart> windowStarts = windowStartsOf(folder, history.startNames());
     Path file = excelGenerator.generateRatingFile(new RatingFileRequest(rating, history.latestRating(), folder,
-        history.latestRatingFile(), protocolFile, protocolWithIds.ignoredResults(),
-        windowStartsOf(folder, history.startNames())));
+        history.latestRatingFile(), protocolFile, protocolWithIds.ignoredResults(), windowStarts,
+        RatingParametersDescriber.describe(config.level(), config.startType(), windowStarts.size())));
     LOG.info("Ранг сохранён в файл: " + file.toAbsolutePath());
     return file;
   }

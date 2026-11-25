@@ -43,16 +43,17 @@ public class RatingCalculationInputReader {
   }
 
   public Path readEventFolder() {
-    return requiredPath("Путь к папке соревнования", "Путь к папке соревнования не может быть пустым");
+    return requiredPath("Путь к папке соревнования (например FOREST\\2026\\20260920_ПСШ_2_кросс-классика)",
+        "Путь к папке соревнования не может быть пустым");
   }
 
   public Path readYearFolder() {
-    return requiredPath("Путь к папке года", "Путь к папке года не может быть пустым");
+    return requiredPath("Путь к папке года (например FOREST\\2026)", "Путь к папке года не может быть пустым");
   }
 
   private Path requiredPath(String prompt, String emptyMessage) {
     while (true) {
-      String path = unquote(ask(prompt + " (например FOREST\\2026)"));
+      String path = unquote(ask(prompt));
       if (!path.isEmpty()) {
         return resolveInResources(Path.of(path));
       }

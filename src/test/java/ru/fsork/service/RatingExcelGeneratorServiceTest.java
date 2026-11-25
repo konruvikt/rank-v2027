@@ -1,6 +1,7 @@
 package ru.fsork.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -27,6 +28,7 @@ import ru.fsork.dto.AgeGroup;
 import ru.fsork.dto.RankCalculationDetails;
 import ru.fsork.dto.RatingEntry;
 import ru.fsork.dto.RatingFileRequest;
+import ru.fsork.dto.RatingParameter;
 import ru.fsork.dto.WindowStart;
 import ru.fsork.dto.RatingSeries;
 import ru.fsork.dto.RatingSheets;
@@ -447,10 +449,9 @@ class RatingExcelGeneratorServiceTest {
     }
   }
 
-  // Старты окна на листе «Метаданные»: название старта — метка, коэффициент затухания — значение (два знака).
-  // Текущий старт — позиция 0 с коэффициентом 1,00; предыдущий — 0,99.
+  // Прошедшие старты окна не пишутся на лист «Метаданные»: в файле только общие параметры соревнования.
   @Test
-  void windowStartsWithCoefficientsAreListedInMetadata() throws IOException {
+  void windowStartsAreNotListedInMetadata() throws IOException {
     RatingFileRequest request = new RatingFileRequest(
         RatingSheets.of(RatingSeries.FOREST, List.of(male("a", "Алексеев", "80"))),
         RatingSheets.of(RatingSeries.FOREST, List.of()),
@@ -460,8 +461,27 @@ class RatingExcelGeneratorServiceTest {
 
     try (XSSFWorkbook workbook = open(generator.generateRatingFile(request))) {
       Sheet metadata = workbook.getSheet("Метаданные");
-      assertEquals("1.00", metadataValue(metadata, "20260502_Онежская_весна"));
-      assertEquals("0.99", metadataValue(metadata, "20260420_Старт"));
+      assertFalse(hasLabel(metadata, "20260502_Онежская_весна"));
+      assertFalse(hasLabel(metadata, "20260420_Старт"));
+    }
+  }
+
+  // Общие параметры соревнования пишутся на «Метаданные» сразу после «Файл предыдущего ранга», в переданном порядке.
+  @Test
+  void commonParametersAreListedRightAfterPreviousRatingFile() throws IOException {
+    RatingFileRequest request = new RatingFileRequest(
+        RatingSheets.of(RatingSeries.FOREST, List.of(male("a", "Алексеев", "80"))),
+        RatingSheets.of(RatingSeries.FOREST, List.of()),
+        eventDirectory(), null, protocolFile(), List.of(), List.of(),
+        List.of(new RatingParameter("Коэффициент статуса", "0.85"), new RatingParameter("Тип старта", "раздельный")));
+
+    try (XSSFWorkbook workbook = open(generator.generateRatingFile(request))) {
+      Sheet metadata = workbook.getSheet("Метаданные");
+      int previousRow = rowIndexOf(metadata, "Файл предыдущего ранга");
+      assertEquals("Коэффициент статуса", metadata.getRow(previousRow + 1).getCell(0).getStringCellValue());
+      assertEquals("0.85", metadata.getRow(previousRow + 1).getCell(1).getStringCellValue());
+      assertEquals("Тип старта", metadata.getRow(previousRow + 2).getCell(0).getStringCellValue());
+      assertEquals("раздельный", metadata.getRow(previousRow + 2).getCell(1).getStringCellValue());
     }
   }
 
@@ -605,13 +625,27 @@ class RatingExcelGeneratorServiceTest {
   }
 
   private static String metadataValue(Sheet metadata, String label) {
+    return metadata.getRow(rowIndexOf(metadata, label)).getCell(1).getStringCellValue();
+  }
+
+  private static int rowIndexOf(Sheet metadata, String label) {
     for (int index = 0; index <= metadata.getLastRowNum(); index++) {
       Row row = metadata.getRow(index);
       if (row.getCell(0).getStringCellValue().equals(label)) {
-        return row.getCell(1).getStringCellValue();
+        return index;
       }
     }
     throw new AssertionError("В метаданных нет строки «" + label + "»");
+  }
+
+  private static boolean hasLabel(Sheet metadata, String label) {
+    for (int index = 0; index <= metadata.getLastRowNum(); index++) {
+      Row row = metadata.getRow(index);
+      if (row != null && row.getCell(0) != null && row.getCell(0).getStringCellValue().equals(label)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private static boolean isBlank(Row row, int column) {

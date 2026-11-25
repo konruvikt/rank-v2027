@@ -36,7 +36,8 @@ class RatingCalculationInputReaderTest {
     Path folder = reader(EVENT_FOLDER).readEventFolder();
 
     assertEquals(RESOURCES.resolve(EVENT_FOLDER), folder);
-    assertTrue(output().contains("Путь к папке соревнования"), output());
+    assertTrue(output().contains("Путь к папке соревнования (например FOREST\\2026\\20260920_ПСШ_2_кросс-классика)"),
+        output());
   }
 
   // Пустой ввод не принимается: запрос повторяется, пока не введён непустой путь.

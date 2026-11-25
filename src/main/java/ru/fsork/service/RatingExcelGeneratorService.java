@@ -30,6 +30,7 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import ru.fsork.dto.Gender;
 import ru.fsork.dto.RatingEntry;
 import ru.fsork.dto.RatingFileRequest;
+import ru.fsork.dto.RatingParameter;
 import ru.fsork.dto.RankCalculationDetails;
 import ru.fsork.dto.RatingSeries;
 import ru.fsork.dto.RatingSheet;
@@ -103,7 +104,8 @@ public class RatingExcelGeneratorService {
     LocalDate eventDate = eventDateOf(targetDirectory);
     String generatedAt = LocalDateTime.now(clock).format(GENERATED_AT_FORMAT);
     List<MetadataItem> metadata = metadataOf(ratingSheets, targetDirectory, eventDate,
-        previousRatingFile, request.protocolFile(), generatedAt, request.ignoredResults(), request.windowStarts());
+        previousRatingFile, request.protocolFile(), generatedAt, request.ignoredResults(),
+        request.parameters());
     Path file = targetDirectory.resolve(fileName(eventDate));
     writeWorkbook(file, ratingSheets, previousSheets, metadata);
     return file;
@@ -148,7 +150,7 @@ public class RatingExcelGeneratorService {
 
   private static List<MetadataItem> metadataOf(RatingSheets ratingSheets, Path targetDirectory, LocalDate eventDate,
       Path previousRatingFile, Path protocolFile, String generatedAt, List<String> ignoredResults,
-      List<WindowStart> windowStarts) {
+      List<RatingParameter> parameters) {
     return Stream.concat(
             Stream.concat(
                 Stream.of(
@@ -159,9 +161,8 @@ public class RatingExcelGeneratorService {
                     new MetadataItem("Файл протокола", protocolFile.getFileName().toString()),
                     new MetadataItem("Файл предыдущего ранга",
                         previousRatingFile == null ? NO_PREVIOUS_RATING : previousRatingFile.getFileName().toString())),
-                ignoredResults.stream().map(message -> new MetadataItem(IGNORED_RESULT_LABEL, message))),
-            windowStarts.stream().map(start -> new MetadataItem(start.name(),
-                start.coefficient().setScale(RANK_SCALE, RoundingMode.HALF_UP).toPlainString())))
+                parameters.stream().map(parameter -> new MetadataItem(parameter.label(), parameter.value()))),
+            ignoredResults.stream().map(message -> new MetadataItem(IGNORED_RESULT_LABEL, message)))
         .toList();
   }
 

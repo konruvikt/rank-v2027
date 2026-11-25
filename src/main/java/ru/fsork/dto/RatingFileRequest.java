@@ -14,7 +14,8 @@ import java.util.Objects;
  * @param previousRatingFile   файл предыдущего ранга, {@code null}, если ранг первый
  * @param protocolFile         файл протокола, по которому рассчитан ранг
  * @param ignoredResults       сообщения о проигнорированных результатах протокола; пишутся на лист «Метаданные»
- * @param windowStarts         старты окна от текущего к самому старому с коэффициентами; пишутся на лист «Метаданные»
+ * @param windowStarts         старты окна от текущего к самому старому с коэффициентами (число стартов в зачёте)
+ * @param parameters           общие параметры соревнования (формулы и коэффициенты); пишутся на лист «Метаданные»
  */
 public record RatingFileRequest(
     RatingSheets ratingSheets,
@@ -23,7 +24,8 @@ public record RatingFileRequest(
     Path previousRatingFile,
     Path protocolFile,
     List<String> ignoredResults,
-    List<WindowStart> windowStarts) {
+    List<WindowStart> windowStarts,
+    List<RatingParameter> parameters) {
 
   public RatingFileRequest {
     Objects.requireNonNull(ratingSheets, "Ранг зачёта не указан");
@@ -32,8 +34,16 @@ public record RatingFileRequest(
     Objects.requireNonNull(protocolFile, "Файл протокола не указан");
     Objects.requireNonNull(ignoredResults, "Список проигнорированных результатов не указан");
     Objects.requireNonNull(windowStarts, "Старты окна не указаны");
+    Objects.requireNonNull(parameters, "Общие параметры соревнования не указаны");
     ignoredResults = List.copyOf(ignoredResults);
     windowStarts = List.copyOf(windowStarts);
+    parameters = List.copyOf(parameters);
+  }
+
+  public RatingFileRequest(RatingSheets ratingSheets, RatingSheets previousRatingSheets, Path targetDirectory,
+      Path previousRatingFile, Path protocolFile, List<String> ignoredResults, List<WindowStart> windowStarts) {
+    this(ratingSheets, previousRatingSheets, targetDirectory, previousRatingFile, protocolFile, ignoredResults,
+        windowStarts, List.of());
   }
 
   public RatingFileRequest(RatingSheets ratingSheets, RatingSheets previousRatingSheets, Path targetDirectory,
