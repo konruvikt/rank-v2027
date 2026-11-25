@@ -85,6 +85,21 @@ class CompetitionRankCalculatorTest {
     assertEquals(new BigDecimal("80.00"), result.comparativeRank());
   }
 
+  // Группа из 30 участников: 0,34 × 30 = 10,2 → ⌊10,2⌋ = 10 лучших по доле, но не более 5 участников.
+  // В топ-5 входят ТР 100 (пять раз), среднее 100; Rсор = 100 × 1,00 = 100,00.
+  // Без ограничения в топ-10 вошли бы пять ТР 10: (5 × 100 + 5 × 10) / 10 = 55, ниже минимума таблицы M18 (65) → 65,00.
+  // Значение 100,00 доказывает, что в расчёт попали только пять лучших.
+  @Test
+  void largeGroupUsesAtMostFiveBestCurrentRanks() {
+    GroupResults group = group(AgeGroup.M18, finishedList(30));
+    RatingSheet sheet = sheet(ranks(100, 100, 100, 100, 100,
+        10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10));
+
+    GroupComparativeRank result = calculator.calculate(group, sheet, STATUS_COEFFICIENT);
+
+    assertEquals(new BigDecimal("100.00"), result.comparativeRank());
+  }
+
   // Группа из 8 участников: ⌊8/3⌋ = 2 лучших ТР (80, 70), среднее 75; Rсор = 75 × 1,00 = 75,00.
   @Test
   void groupOfEightUsesTwoBestCurrentRanks() {

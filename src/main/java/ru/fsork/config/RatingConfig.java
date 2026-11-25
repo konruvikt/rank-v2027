@@ -79,6 +79,20 @@ public final class RatingConfig {
     return fractionOf("competition-rank.top-share", "Доля лучших для Rсор");
   }
 
+  /**
+   * Максимальное число лучших участников для Rсор из секции rating.competition-rank.max-top-count.
+   *
+   * @return целое число не меньше 1, например 5
+   */
+  public static int competitionRankMaxTopCount() {
+    int count = parseInt(requiredValue("competition-rank.max-top-count", "Максимум лучших для Rсор"),
+        "Максимум лучших для Rсор");
+    if (count < 1) {
+      throw new IllegalStateException("Максимум лучших для Rсор в файле " + CONFIG_FILE + " должен быть не меньше 1");
+    }
+    return count;
+  }
+
   private static BigDecimal fractionOf(String key, String title) {
     BigDecimal value = nonNegativeDecimal(key, title);
     if (value.signum() == 0 || value.compareTo(BigDecimal.ONE) > 0) {

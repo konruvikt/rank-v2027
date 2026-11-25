@@ -35,4 +35,10 @@ class RatingConfigTest {
     assertEquals(0, new BigDecimal("0.67").compareTo(RatingConfig.comparativeTimeBestShare()));
     assertEquals(0, new BigDecimal("0.34").compareTo(RatingConfig.competitionRankTopShare()));
   }
+
+  // Максимальное число лучших участников для Rсор из rating.competition-rank.max-top-count: 5 (даже если доля дала бы больше).
+  @Test
+  void competitionRankMaxTopCountIsReadFromConfig() {
+    assertEquals(5, RatingConfig.competitionRankMaxTopCount());
+  }
 }

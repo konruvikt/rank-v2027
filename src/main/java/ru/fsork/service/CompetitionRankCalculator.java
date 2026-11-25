@@ -26,6 +26,8 @@ public class CompetitionRankCalculator {
 
   private final BigDecimal topShare = RatingConfig.competitionRankTopShare();
 
+  private final int maxTopCount = RatingConfig.competitionRankMaxTopCount();
+
   private final Map<String, BigDecimal> ageGroupRankTable = RatingConfig.ageGroupRank();
 
   /**
@@ -92,8 +94,9 @@ public class CompetitionRankCalculator {
   }
 
   private int topCount(int competitorsCount) {
-    return Math.max(1, BigDecimal.valueOf(competitorsCount).multiply(topShare)
-        .setScale(0, RoundingMode.DOWN).intValue());
+    int byShare = BigDecimal.valueOf(competitorsCount).multiply(topShare)
+        .setScale(0, RoundingMode.DOWN).intValue();
+    return Math.min(maxTopCount, Math.max(1, byShare));
   }
 
   private static BigDecimal averageOf(List<BigDecimal> values) {
