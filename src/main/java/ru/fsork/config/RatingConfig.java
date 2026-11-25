@@ -71,6 +71,20 @@ public final class RatingConfig {
   }
 
   /**
+   * Максимум первого множителя t_сравнит / t_участника из секции rating.time-ratio.max.
+   *
+   * @return число не меньше 1, например 1.1
+   */
+  public static BigDecimal timeRatioMax() {
+    BigDecimal value = parseDecimal(requiredValue("time-ratio.max", "Максимум первого множителя"),
+        "Максимум первого множителя");
+    if (value.compareTo(BigDecimal.ONE) < 0) {
+      throw new IllegalStateException("Максимум первого множителя в файле " + CONFIG_FILE + " должен быть не меньше 1");
+    }
+    return value;
+  }
+
+  /**
    * Доля участников группы для Rсор из секции rating.competition-rank.top-share.
    *
    * @return число больше 0 и не больше 1, например 0.34 (≈ 1/3)

@@ -23,6 +23,8 @@ public class ParticipantRankCalculator {
 
   private final BigDecimal comparativeTimeBestShare = RatingConfig.comparativeTimeBestShare();
 
+  private final BigDecimal timeRatioMax = RatingConfig.timeRatioMax();
+
   private final CompetitionRankCalculator competitionRankCalculator = new CompetitionRankCalculator();
 
   /**
@@ -56,7 +58,7 @@ public class ParticipantRankCalculator {
     BigDecimal competitorsDivisor = BigDecimal.valueOf(Math.max(finishers.size(), 2) - 1);
     return finishers.stream()
         .map(participant -> {
-          BigDecimal timeRatio = comparativeTime.divide(participantTimeOf(participant), MathContext.DECIMAL64);
+          BigDecimal timeRatio = cappedTimeRatio(comparativeTime, participantTimeOf(participant));
           BigDecimal placeMultiplier = placeMultiplierOf(participant, k, competitorsDivisor);
           RankCalculationDetails details = new RankCalculationDetails(timeRatio, comparative.comparativeRank(),
               placeMultiplier);
@@ -99,6 +101,14 @@ public class ParticipantRankCalculator {
   private int bestCount(int finishersCount) {
     return Math.max(1, BigDecimal.valueOf(finishersCount).multiply(comparativeTimeBestShare)
         .setScale(0, RoundingMode.DOWN).intValue());
+  }
+
+  /**
+   * Первый множитель t_сравнит / t_участника, ограниченный сверху значением rating.time-ratio.max.
+   */
+  private BigDecimal cappedTimeRatio(BigDecimal comparativeTime, BigDecimal participantTime) {
+    BigDecimal ratio = comparativeTime.divide(participantTime, MathContext.DECIMAL64);
+    return ratio.min(timeRatioMax);
   }
 
   /**

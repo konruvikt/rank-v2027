@@ -163,6 +163,20 @@ class ParticipantRankCalculatorTest {
     assertEquals(625.0 / 600.0, details.timeRatio().doubleValue(), 1e-9);
   }
 
+  // Четыре финишёра, лучших ⌊0,67 × 4⌋ = 2: t_сравнит = (400 + 600) / 2 = 500 с.
+  // Первый множитель лидера = 500 / 400 = 1,25, но он ограничен максимумом 1,1 из application.yml.
+  // Rсор из таблицы для 18 лет = 65, S = 1 → Ri = 1,1 × 65 × 1 = 71,50 (без ограничения было бы 81,25).
+  @Test
+  void timeRatioIsCappedAtMaxFromConfig() {
+    GroupResults group = group(AgeGroup.M18, List.of(finished("p1", 1, 400), finished("p2", 2, 600),
+        finished("p3", 3, 600), finished("p4", 4, 600)));
+
+    RatingEntry leader = find(calculator.calculate(group, sheet(), SEPARATE_START_K, STATUS_COEFFICIENT), "p1");
+
+    assertEquals(0, new BigDecimal("1.1").compareTo(leader.calculationDetails().timeRatio()));
+    assertRank(new BigDecimal("71.50"), leader);
+  }
+
   // Три финишёра, k = 0,15, N = 3: S = 1 → 1 − 0 = 1; S = 2 → 1 − 0,15 × 1 / 2 = 0,925; S = 3 → 1 − 0,15 × 2 / 2 = 0,85.
   @Test
   void placeMultiplierIsOneMinusShareOfPlacesAmongFinishers() {

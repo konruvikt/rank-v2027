@@ -23,6 +23,7 @@ class RatingParametersDescriberTest {
         "Размер окна",
         "Количество стартов-в-зачёт",
         "Ранг соревнования участника (Ri)",
+        "max(t_сравнит / t_участника)",
         "Доля лучших для t_сравнит",
         "Формула ранга соревнования (Rсор)",
         "Доля лучших для Rсор (max)",
@@ -41,6 +42,7 @@ class RatingParametersDescriberTest {
 
     assertEquals("10", values.get("Размер окна"));
     assertEquals("2", values.get("Количество стартов-в-зачёт"));
+    assertEquals("1.1", values.get("max(t_сравнит / t_участника)"));
     assertEquals("0.67", values.get("Доля лучших для t_сравнит"));
     assertEquals("0.34 (максимум 5)", values.get("Доля лучших для Rсор (max)"));
     assertEquals("0.85", values.get("Коэффициент статуса соревнования"));
