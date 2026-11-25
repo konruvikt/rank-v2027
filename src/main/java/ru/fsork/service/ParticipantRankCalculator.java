@@ -23,6 +23,8 @@ public class ParticipantRankCalculator {
 
   private final BigDecimal comparativeTimeBestShare = RatingConfig.comparativeTimeBestShare();
 
+  private final int comparativeTimeMaxTopCount = RatingConfig.comparativeTimeMaxTopCount();
+
   private final BigDecimal timeRatioMax = RatingConfig.timeRatioMax();
 
   private final CompetitionRankCalculator competitionRankCalculator = new CompetitionRankCalculator();
@@ -99,8 +101,9 @@ public class ParticipantRankCalculator {
   }
 
   private int bestCount(int finishersCount) {
-    return Math.max(1, BigDecimal.valueOf(finishersCount).multiply(comparativeTimeBestShare)
-        .setScale(0, RoundingMode.DOWN).intValue());
+    int byShare = BigDecimal.valueOf(finishersCount).multiply(comparativeTimeBestShare)
+        .setScale(0, RoundingMode.DOWN).intValue();
+    return Math.min(comparativeTimeMaxTopCount, Math.max(1, byShare));
   }
 
   /**

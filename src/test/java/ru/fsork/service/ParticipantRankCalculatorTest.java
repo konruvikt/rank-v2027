@@ -77,9 +77,10 @@ class ParticipantRankCalculatorTest {
     assertRank(new BigDecimal("41.36"), find(result, "p2"));
   }
 
-  // Девять финишировавших: ⌊0,67 × 9⌋ = 6 лучших (600..650), t_сравнит = 625. Лидер: 625/600 × 65 = 67,71.
+  // Девять финишировавших: ⌊0,5 × 9⌋ = 4 лучших (600..630), t_сравнит = (600+610+620+630) / 4 = 615.
+  // Лидер: 615/600 × 65 = 66,625 → 66,63.
   @Test
-  void comparativeTimeUsesTwoThirdsOfFinishersWhenNineFinished() {
+  void comparativeTimeUsesHalfOfFinishersWhenNineFinished() {
     List<ParticipantResult> participants = new ArrayList<>();
     for (int place = 1; place <= 9; place++) {
       participants.add(finished("p" + place, place, 590 + place * 10));
@@ -88,7 +89,7 @@ class ParticipantRankCalculatorTest {
 
     List<RatingEntry> result = calculator.calculate(group, sheet(), SEPARATE_START_K, STATUS_COEFFICIENT);
 
-    assertRank(new BigDecimal("67.71"), find(result, "p1"));
+    assertRank(new BigDecimal("66.63"), find(result, "p1"));
   }
 
   // Не стартовавший и снятый не входят в N и не получают Ri: N = 2, поэтому у p2 по-прежнему 50,23.
@@ -148,8 +149,8 @@ class ParticipantRankCalculatorTest {
     assertEquals(0, new BigDecimal("0.85").compareTo(details.placeMultiplier()));
   }
 
-  // Девять финишёров: t_сравнит — среднее 6 лучших (600..650) = 625 с. Для лидера (время 600 с)
-  // первый множитель = t_сравнит / t_участника = 625 / 600 = 1,0417.
+  // Девять финишёров: t_сравнит — среднее 4 лучших (600..630) = 615 с (⌊0,5 × 9⌋ = 4).
+  // Для лидера (время 600 с) первый множитель = t_сравнит / t_участника = 615 / 600 = 1,025.
   @Test
   void timeRatioUsesComparativeTimeOfBestAndParticipantTime() {
     List<ParticipantResult> participants = new ArrayList<>();
@@ -160,10 +161,26 @@ class ParticipantRankCalculatorTest {
     RankCalculationDetails details = find(calculator.calculate(group(AgeGroup.M18, participants), sheet(),
         SEPARATE_START_K, STATUS_COEFFICIENT), "p1").calculationDetails();
 
-    assertEquals(625.0 / 600.0, details.timeRatio().doubleValue(), 1e-9);
+    assertEquals(615.0 / 600.0, details.timeRatio().doubleValue(), 1e-9);
   }
 
-  // Четыре финишёра, лучших ⌊0,67 × 4⌋ = 2: t_сравнит = (400 + 600) / 2 = 500 с.
+  // Двадцать финишёров: ⌊0,5 × 20⌋ = 10, но максимум 8 → t_сравнит = среднее 8 лучших (600..670) = 635 с.
+  // Лидер: 635/600 × 65 = 68,79 (без ограничения 10 лучших дали бы t_сравнит = 645 с).
+  @Test
+  void comparativeTimeIsLimitedToMaxTopCountOfBest() {
+    List<ParticipantResult> participants = new ArrayList<>();
+    for (int place = 1; place <= 20; place++) {
+      participants.add(finished("p" + place, place, 590 + place * 10));
+    }
+
+    RatingEntry leader = find(calculator.calculate(group(AgeGroup.M18, participants), sheet(),
+        SEPARATE_START_K, STATUS_COEFFICIENT), "p1");
+
+    assertEquals(635.0 / 600.0, leader.calculationDetails().timeRatio().doubleValue(), 1e-9);
+    assertRank(new BigDecimal("68.79"), leader);
+  }
+
+  // Четыре финишёра, лучших ⌊0,5 × 4⌋ = 2: t_сравнит = (400 + 600) / 2 = 500 с.
   // Первый множитель лидера = 500 / 400 = 1,25, но он ограничен максимумом 1,1 из application.yml.
   // Rсор из таблицы для 18 лет = 65, S = 1 → Ri = 1,1 × 65 × 1 = 71,50 (без ограничения было бы 81,25).
   @Test

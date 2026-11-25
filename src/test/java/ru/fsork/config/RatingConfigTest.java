@@ -10,10 +10,10 @@ import org.junit.jupiter.api.Test;
 class RatingConfigTest {
 
   // Окно и процент лучших читаются из секций rating.window и rating.top в application.yml.
-  // Окно 10 стартов, самый старый старт окна весит 0,91 (убывание 1,00 → 0,91), зачётными считаются 50% стартов окна.
+  // Окно 12 стартов, самый старый старт окна весит 0,91 (убывание 1,00 → 0,91), зачётными считаются 50% стартов окна.
   @Test
   void windowAndTopPercentAreReadFromConfig() {
-    assertEquals(10, RatingConfig.windowSize());
+    assertEquals(12, RatingConfig.windowSize());
     assertEquals(0, new BigDecimal("0.91").compareTo(RatingConfig.windowMinCoefficient()));
     assertEquals(0, new BigDecimal("0.5").compareTo(RatingConfig.topPercent()));
   }
@@ -29,10 +29,10 @@ class RatingConfigTest {
     assertEquals(0, new BigDecimal("10").compareTo(table.get("80")));
   }
 
-  // Доли из rating.comparative-time и rating.competition-rank: 0.67 (≈ 2/3) и 0.34 (≈ 1/3) участников группы.
+  // Доли из rating.comparative-time и rating.competition-rank: 0.5 (1/2) и 0.34 (≈ 1/3) участников группы.
   @Test
   void comparativeTimeAndCompetitionRankShareAreReadFromConfig() {
-    assertEquals(0, new BigDecimal("0.67").compareTo(RatingConfig.comparativeTimeBestShare()));
+    assertEquals(0, new BigDecimal("0.5").compareTo(RatingConfig.comparativeTimeBestShare()));
     assertEquals(0, new BigDecimal("0.34").compareTo(RatingConfig.competitionRankTopShare()));
   }
 
@@ -40,5 +40,11 @@ class RatingConfigTest {
   @Test
   void competitionRankMaxTopCountIsReadFromConfig() {
     assertEquals(5, RatingConfig.competitionRankMaxTopCount());
+  }
+
+  // Максимальное число лучших участников для t_сравнит из rating.comparative-time.max-top-count: 8 (даже если доля дала бы больше).
+  @Test
+  void comparativeTimeMaxTopCountIsReadFromConfig() {
+    assertEquals(8, RatingConfig.comparativeTimeMaxTopCount());
   }
 }

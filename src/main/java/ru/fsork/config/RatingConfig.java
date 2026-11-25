@@ -71,6 +71,21 @@ public final class RatingConfig {
   }
 
   /**
+   * Максимальное число лучших участников для t_сравнит из секции rating.comparative-time.max-top-count.
+   *
+   * @return целое число не меньше 1, например 5
+   */
+  public static int comparativeTimeMaxTopCount() {
+    int count = parseInt(requiredValue("comparative-time.max-top-count", "Максимум лучших для t_сравнит"),
+        "Максимум лучших для t_сравнит");
+    if (count < 1) {
+      throw new IllegalStateException(
+          "Максимум лучших для t_сравнит в файле " + CONFIG_FILE + " должен быть не меньше 1");
+    }
+    return count;
+  }
+
+  /**
    * Максимум первого множителя t_сравнит / t_участника из секции rating.time-ratio.max.
    *
    * @return число не меньше 1, например 1.1
