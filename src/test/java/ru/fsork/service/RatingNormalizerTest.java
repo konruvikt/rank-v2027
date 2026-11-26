@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.math.BigDecimal;
 import java.util.List;
 import org.junit.jupiter.api.Test;
-import ru.fsork.dto.AgeGroup;
+import ru.fsork.dto.AgeGenderGroup;
 import ru.fsork.dto.RatingEntry;
 
 class RatingNormalizerTest {
@@ -59,7 +59,7 @@ class RatingNormalizerTest {
   }
 
   private static RatingEntry entry(String id, String rank) {
-    return new RatingEntry(id, "Иван", "Иванов " + id, 2005, "Команда", AgeGroup.M18, new BigDecimal(rank));
+    return new RatingEntry(id, "Иван", "Иванов " + id, 2005, "Команда", AgeGenderGroup.M18, new BigDecimal(rank));
   }
 
   private static void assertRank(String expected, List<RatingEntry> entries, String id) {

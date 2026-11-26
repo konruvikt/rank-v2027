@@ -9,7 +9,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
-import ru.fsork.dto.AgeGroup;
+import ru.fsork.dto.AgeGenderGroup;
 import ru.fsork.dto.GroupResults;
 import ru.fsork.dto.ParticipantResult;
 import ru.fsork.dto.ParticipantStatus;
@@ -18,6 +18,7 @@ import ru.fsork.dto.RatingEntry;
 import ru.fsork.dto.Gender;
 import ru.fsork.dto.RatingSeries;
 import ru.fsork.dto.RatingSheet;
+import ru.fsork.dto.SportRank;
 
 class ParticipantRankCalculatorTest {
 
@@ -29,37 +30,39 @@ class ParticipantRankCalculatorTest {
 
   private final ParticipantRankCalculator calculator = new ParticipantRankCalculator();
 
-  // Один финишировавший: t_сравнит = его время, S = 1, Rсор из таблицы для 12 лет = 30 → Ri = 30.
+  // Один финишировавший: t_сравнит = его время, S = 1, Rсор из таблицы для 12 лет = 25 → Ri = 25.
   @Test
   void singleFinisherGetsComparativeRank() {
-    GroupResults group = group(AgeGroup.M12, List.of(finished("p1", 1, 600)));
+    GroupResults group = group(AgeGenderGroup.M12, List.of(finished("p1", 1, 600)));
 
     List<RatingEntry> result = calculator.calculate(group, sheet(), SEPARATE_START_K, STATUS_COEFFICIENT);
 
     assertEquals(1, result.size());
-    assertRank(new BigDecimal("30.00"), result.get(0));
+    assertRank(new BigDecimal("25.00"), result.get(0));
   }
 
-  // В записи Ri переносятся год рождения и команда финишировавшего из протокола: 2010 и «Лидер».
-  // Ri здесь тот же, что выше: один финишёр, Rсор для 12 лет = 30.
+  // В записи Ri переносятся год рождения, команда и разряд финишировавшего из протокола: 2010, «Лидер», КМС.
+  // Ri здесь тот же, что выше: один финишёр, Rсор для 12 лет = 25.
   @Test
-  void ratingEntryKeepsBirthYearAndTeamOfFinisher() {
-    ParticipantResult finisher = new ParticipantResult("p1", "Имя", "Фамилия", 2010, "Лидер",
+  void ratingEntryKeepsBirthYearTeamAndSportRankOfFinisher() {
+    ParticipantResult finisher = new ParticipantResult("p1", "Имя", "Фамилия", 2010, "Лидер", SportRank.KMS,
         ParticipantStatus.FINISHED, 1, Duration.ofSeconds(600));
-    GroupResults group = group(AgeGroup.M12, List.of(finisher));
+    GroupResults group = group(AgeGenderGroup.M12, List.of(finisher));
 
     RatingEntry entry = calculator.calculate(group, sheet(), SEPARATE_START_K, STATUS_COEFFICIENT).get(0);
 
     assertEquals(Integer.valueOf(2010), entry.birthYear());
     assertEquals("Лидер", entry.team());
-    assertRank(new BigDecimal("30.00"), entry);
+    assertEquals(SportRank.KMS, entry.sportRank());
+    assertRank(new BigDecimal("25.00"), entry);
   }
+
 
   // Два финишировавших, Rсор из таблицы для 18 лет = 65, t_сравнит = лучший = 600 с (X = 1), N = 2.
   // Лучший: 600/600 × 65 × 1 = 65,00. Второй (S = 2, k = 0,15): 600/660 × 65 × (1 − 0,15 × 1/1) = 50,23.
   @Test
   void placeOfParticipantReducesRankBySeparateStartCoefficient() {
-    GroupResults group = group(AgeGroup.M18, List.of(finished("p1", 1, 600), finished("p2", 2, 660)));
+    GroupResults group = group(AgeGenderGroup.M18, List.of(finished("p1", 1, 600), finished("p2", 2, 660)));
 
     List<RatingEntry> result = calculator.calculate(group, sheet(), SEPARATE_START_K, STATUS_COEFFICIENT);
 
@@ -70,7 +73,7 @@ class ParticipantRankCalculatorTest {
   // То же, что выше, но общий старт (k = 0,30): 600/660 × 65 × (1 − 0,30) = 41,36.
   @Test
   void massStartUsesStrongerPlaceReduction() {
-    GroupResults group = group(AgeGroup.M18, List.of(finished("p1", 1, 600), finished("p2", 2, 660)));
+    GroupResults group = group(AgeGenderGroup.M18, List.of(finished("p1", 1, 600), finished("p2", 2, 660)));
 
     List<RatingEntry> result = calculator.calculate(group, sheet(), MASS_START_K, STATUS_COEFFICIENT);
 
@@ -85,7 +88,7 @@ class ParticipantRankCalculatorTest {
     for (int place = 1; place <= 9; place++) {
       participants.add(finished("p" + place, place, 590 + place * 10));
     }
-    GroupResults group = group(AgeGroup.M18, participants);
+    GroupResults group = group(AgeGenderGroup.M18, participants);
 
     List<RatingEntry> result = calculator.calculate(group, sheet(), SEPARATE_START_K, STATUS_COEFFICIENT);
 
@@ -100,7 +103,7 @@ class ParticipantRankCalculatorTest {
         finished("p2", 2, 660),
         new ParticipantResult("dnf", "Имя", "Фамилия", 2000, "Лидер", ParticipantStatus.DNF, null, null),
         new ParticipantResult("dns", "Имя", "Фамилия", 2000, "Лидер", ParticipantStatus.DID_NOT_START, null, null));
-    GroupResults group = group(AgeGroup.M18, participants);
+    GroupResults group = group(AgeGenderGroup.M18, participants);
 
     List<RatingEntry> result = calculator.calculate(group, sheet(), SEPARATE_START_K, STATUS_COEFFICIENT);
 
@@ -112,9 +115,9 @@ class ParticipantRankCalculatorTest {
   // Группа M10 (ранг из таблицы 10) — расчёт выше минимума, поэтому минимум не вмешивается.
   @Test
   void comparativeRankIsTakenFromCompetitionRankCalculator() {
-    GroupResults group = group(AgeGroup.M10, List.of(finished("p1", 1, 600)));
+    GroupResults group = group(AgeGenderGroup.M10, List.of(finished("p1", 1, 600)));
     RatingSheet sheet = new RatingSheet(RatingSeries.FOREST, Gender.MALE, List.of(
-        new RatingEntry("p1", "Имя", "Фамилия", 2000, "Лидер", AgeGroup.M10, new BigDecimal("42"))));
+        new RatingEntry("p1", "Имя", "Фамилия", 2000, "Лидер", AgeGenderGroup.M10, new BigDecimal("42"))));
 
     List<RatingEntry> result = calculator.calculate(group, sheet, SEPARATE_START_K, STATUS_COEFFICIENT);
 
@@ -125,9 +128,9 @@ class ParticipantRankCalculatorTest {
   // t_сравнит / t = 1, S = 1 → третий множитель 1, Ri = Rсор = 100 × 0,70 = 70,00.
   @Test
   void statusCoefficientOfLevelReducesRankOfSingleFinisher() {
-    GroupResults group = group(AgeGroup.M18, List.of(finished("p1", 1, 600)));
+    GroupResults group = group(AgeGenderGroup.M18, List.of(finished("p1", 1, 600)));
     RatingSheet sheet = new RatingSheet(RatingSeries.FOREST, Gender.MALE, List.of(
-        new RatingEntry("p1", "Имя", "Фамилия", 2000, "Лидер", AgeGroup.M18, new BigDecimal("100"))));
+        new RatingEntry("p1", "Имя", "Фамилия", 2000, "Лидер", AgeGenderGroup.M18, new BigDecimal("100"))));
 
     List<RatingEntry> result = calculator.calculate(group, sheet, SEPARATE_START_K, new BigDecimal("0.70"));
 
@@ -139,7 +142,7 @@ class ParticipantRankCalculatorTest {
   // Третий множитель для p2 (S = 2, N = 2) = 1 − k × (S − 1) / (N − 1) = 1 − 0,15 × 1 / 1 = 0,85.
   @Test
   void detailsExposeTimeRatioComparativeRankAndPlaceMultiplier() {
-    GroupResults group = group(AgeGroup.M18, List.of(finished("p1", 1, 600), finished("p2", 2, 660)));
+    GroupResults group = group(AgeGenderGroup.M18, List.of(finished("p1", 1, 600), finished("p2", 2, 660)));
 
     RankCalculationDetails details = find(calculator.calculate(group, sheet(), SEPARATE_START_K, STATUS_COEFFICIENT),
         "p2").calculationDetails();
@@ -158,7 +161,7 @@ class ParticipantRankCalculatorTest {
       participants.add(finished("p" + place, place, 590 + place * 10));
     }
 
-    RankCalculationDetails details = find(calculator.calculate(group(AgeGroup.M18, participants), sheet(),
+    RankCalculationDetails details = find(calculator.calculate(group(AgeGenderGroup.M18, participants), sheet(),
         SEPARATE_START_K, STATUS_COEFFICIENT), "p1").calculationDetails();
 
     assertEquals(615.0 / 600.0, details.timeRatio().doubleValue(), 1e-9);
@@ -173,7 +176,7 @@ class ParticipantRankCalculatorTest {
       participants.add(finished("p" + place, place, 590 + place * 10));
     }
 
-    RatingEntry leader = find(calculator.calculate(group(AgeGroup.M18, participants), sheet(),
+    RatingEntry leader = find(calculator.calculate(group(AgeGenderGroup.M18, participants), sheet(),
         SEPARATE_START_K, STATUS_COEFFICIENT), "p1");
 
     assertEquals(635.0 / 600.0, leader.calculationDetails().timeRatio().doubleValue(), 1e-9);
@@ -185,7 +188,7 @@ class ParticipantRankCalculatorTest {
   // Rсор из таблицы для 18 лет = 65, S = 1 → Ri = 1,1 × 65 × 1 = 71,50 (без ограничения было бы 81,25).
   @Test
   void timeRatioIsCappedAtMaxFromConfig() {
-    GroupResults group = group(AgeGroup.M18, List.of(finished("p1", 1, 400), finished("p2", 2, 600),
+    GroupResults group = group(AgeGenderGroup.M18, List.of(finished("p1", 1, 400), finished("p2", 2, 600),
         finished("p3", 3, 600), finished("p4", 4, 600)));
 
     RatingEntry leader = find(calculator.calculate(group, sheet(), SEPARATE_START_K, STATUS_COEFFICIENT), "p1");
@@ -197,7 +200,7 @@ class ParticipantRankCalculatorTest {
   // Три финишёра, k = 0,15, N = 3: S = 1 → 1 − 0 = 1; S = 2 → 1 − 0,15 × 1 / 2 = 0,925; S = 3 → 1 − 0,15 × 2 / 2 = 0,85.
   @Test
   void placeMultiplierIsOneMinusShareOfPlacesAmongFinishers() {
-    GroupResults group = group(AgeGroup.M18, List.of(finished("p1", 1, 600), finished("p2", 2, 660),
+    GroupResults group = group(AgeGenderGroup.M18, List.of(finished("p1", 1, 600), finished("p2", 2, 660),
         finished("p3", 3, 720)));
 
     List<RatingEntry> result = calculator.calculate(group, sheet(), SEPARATE_START_K, STATUS_COEFFICIENT);
@@ -210,12 +213,12 @@ class ParticipantRankCalculatorTest {
   // Три участника с ТР 90, 60, 30: Rсор = 90 × 1,00 = 90,00 (лучших ⌊0,34 × 3⌋ = 1, средний ТР = 90).
   @Test
   void detailsExposeComparativeRankWhenItIsCalculatedFromCurrentRanks() {
-    GroupResults group = group(AgeGroup.M18, List.of(finished("p1", 1, 600), finished("p2", 2, 660),
+    GroupResults group = group(AgeGenderGroup.M18, List.of(finished("p1", 1, 600), finished("p2", 2, 660),
         finished("p3", 3, 720)));
     RatingSheet sheet = new RatingSheet(RatingSeries.FOREST, Gender.MALE, List.of(
-        new RatingEntry("p1", "Имя", "Фамилия", 2000, "Лидер", AgeGroup.M18, new BigDecimal("90")),
-        new RatingEntry("p2", "Имя", "Фамилия", 2000, "Лидер", AgeGroup.M18, new BigDecimal("60")),
-        new RatingEntry("p3", "Имя", "Фамилия", 2000, "Лидер", AgeGroup.M18, new BigDecimal("30"))));
+        new RatingEntry("p1", "Имя", "Фамилия", 2000, "Лидер", AgeGenderGroup.M18, new BigDecimal("90")),
+        new RatingEntry("p2", "Имя", "Фамилия", 2000, "Лидер", AgeGenderGroup.M18, new BigDecimal("60")),
+        new RatingEntry("p3", "Имя", "Фамилия", 2000, "Лидер", AgeGenderGroup.M18, new BigDecimal("30"))));
 
     RankCalculationDetails details = find(calculator.calculate(group, sheet, SEPARATE_START_K, STATUS_COEFFICIENT),
         "p1").calculationDetails();
@@ -223,9 +226,26 @@ class ParticipantRankCalculatorTest {
     assertEquals(0, new BigDecimal("90.00").compareTo(details.comparativeRank()));
   }
 
+  // M21, один ТР лидера 100,5, статус 0,85 → Rсор = 100,5 × 0,85 = 85,425 (без округления до сотых).
+  // Два финишёра с временем 600 с: t_сравнит = 600, X = 1 лучший, N = 2, S = 2, k = 0,15.
+  // Лидер: 600/600 × 85,425 × 1 = 85,425 → 85,43.
+  // Второй: 600/600 × 85,425 × (1 − 0,15 × 1/1) = 85,425 × 0,85 = 72,61125 → 72,61.
+  // Если бы Rсор округлялся до 85,43 раньше, второй получил бы 85,43 × 0,85 = 72,6155 → 72,62.
+  @Test
+  void comparativeRankIsNotRoundedBeforeParticipantRankIsCalculated() {
+    GroupResults group = group(AgeGenderGroup.M21, List.of(finished("p1", 1, 600), finished("p2", 2, 600)));
+    RatingSheet sheet = new RatingSheet(RatingSeries.FOREST, Gender.MALE, List.of(
+        new RatingEntry("p1", "Имя", "Фамилия", 2000, "Лидер", AgeGenderGroup.M21, new BigDecimal("100.5"))));
+
+    List<RatingEntry> result = calculator.calculate(group, sheet, SEPARATE_START_K, new BigDecimal("0.85"));
+
+    assertRank(new BigDecimal("85.43"), find(result, "p1"));
+    assertRank(new BigDecimal("72.61"), find(result, "p2"));
+  }
+
   @Test
   void groupWithoutFinishersGetsNoRanks() {
-    GroupResults group = group(AgeGroup.M18, List.of(
+    GroupResults group = group(AgeGenderGroup.M18, List.of(
         new ParticipantResult("dns", "Имя", "Фамилия", 2000, "Лидер", ParticipantStatus.DID_NOT_START, null, null)));
 
     List<RatingEntry> result = calculator.calculate(group, sheet(), SEPARATE_START_K, STATUS_COEFFICIENT);
@@ -235,7 +255,7 @@ class ParticipantRankCalculatorTest {
 
   @Test
   void coefficientOutOfRangeIsRejected() {
-    GroupResults group = group(AgeGroup.M18, List.of(finished("p1", 1, 600)));
+    GroupResults group = group(AgeGenderGroup.M18, List.of(finished("p1", 1, 600)));
 
     assertThrows(IllegalArgumentException.class,
         () -> calculator.calculate(group, sheet(), new BigDecimal("-0.1"), STATUS_COEFFICIENT));
@@ -245,7 +265,7 @@ class ParticipantRankCalculatorTest {
 
   @Test
   void nullArgumentsAreRejected() {
-    GroupResults group = group(AgeGroup.M18, List.of(finished("p1", 1, 600)));
+    GroupResults group = group(AgeGenderGroup.M18, List.of(finished("p1", 1, 600)));
 
     assertThrows(NullPointerException.class, () -> calculator.calculate(null, sheet(), SEPARATE_START_K, STATUS_COEFFICIENT));
     assertThrows(NullPointerException.class, () -> calculator.calculate(group, null, SEPARATE_START_K, STATUS_COEFFICIENT));
@@ -264,7 +284,7 @@ class ParticipantRankCalculatorTest {
         .orElseThrow();
   }
 
-  private static GroupResults group(AgeGroup ageGroup, List<ParticipantResult> participants) {
+  private static GroupResults group(AgeGenderGroup ageGroup, List<ParticipantResult> participants) {
     return new GroupResults(ageGroup, participants);
   }
 

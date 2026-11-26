@@ -7,8 +7,10 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import ru.fsork.config.RatingConfig;
+import ru.fsork.dto.AgeGenderGroup;
 import ru.fsork.dto.AgeGroup;
 import ru.fsork.dto.GroupComparativeRank;
 import ru.fsork.dto.GroupResults;
@@ -16,29 +18,28 @@ import ru.fsork.dto.ParticipantResult;
 import ru.fsork.dto.ParticipantStatus;
 import ru.fsork.dto.RatingEntry;
 import ru.fsork.dto.RatingSheet;
+import ru.fsork.dto.SportRank;
 
 /**
  * Расчёт ранга соревнований Rсор для возрастной группы.
  */
 public class CompetitionRankCalculator {
 
-  private static final int RANK_SCALE = 2;
-
   private final BigDecimal topShare = RatingConfig.competitionRankTopShare();
 
   private final int maxTopCount = RatingConfig.competitionRankMaxTopCount();
 
-  private final Map<String, BigDecimal> ageGroupRankTable = RatingConfig.ageGroupRank();
-
   /**
-   * Рассчитывает Rсор как (средний ТР лучших участников группы, но не ниже ранга возрастной группы из таблицы)
-   * × коэффициент статуса, округляя результат до двух знаков. Коэффициент статуса берётся из уровня соревнования
-   * (раздел 4.2 README) и применяется всегда, в том числе к значению из таблицы.
-   * Если средний ТР рассчитать невозможно (нет участников с ТР) или группа Ж21А, которую по ТР не рассчитываем,
-   * за основу берётся значение из таблицы «Ранг возрастной группы».
+   * Рассчитывает Rсор как базовый ранг × коэффициент статуса. Результат не округляется: он используется в расчёте Ri
+   * без промежуточного округления, а до сотых округляются только итоговые значения. Коэффициент статуса берётся из уровня
+   * соревнования (раздел 4.2 README) и применяется всегда, в том числе к значению по умолчанию.
+   * Базовый ранг определяется по разделу 4.1 README: средний ТР лучших участников группы; если он меньше ранга
+   * возрастной группы по умолчанию, то по среднему баллу разрядов всех участников группы выбирается ранг по умолчанию
+   * (сильные гости из других регионов) или расчётный средний ТР (слабая группа).
+   * Группа Ж21А/М21А и группа, в которой средний ТР рассчитать нельзя, всегда берут ранг по умолчанию.
    *
-   * @param groupResults     результаты возрастной группы
-   * @param ratingSheet      лист текущего ранга с ТР участников
+   * @param groupResults      результаты возрастной группы
+   * @param ratingSheet       лист текущего ранга с ТР участников и их разрядами
    * @param statusCoefficient коэффициент статуса соревнования, например 0,85
    * @return ранг соревнований для группы
    */
@@ -47,28 +48,32 @@ public class CompetitionRankCalculator {
     Objects.requireNonNull(groupResults, "Результаты группы не указаны");
     Objects.requireNonNull(ratingSheet, "Лист ранга не указан");
     Objects.requireNonNull(statusCoefficient, "Коэффициент статуса соревнования не указан");
-    AgeGroup group = groupResults.group();
-    BigDecimal tableRank = ageGroupRankTable.get(group.ageGroupRankKey());
+    AgeGenderGroup group = groupResults.group();
     BigDecimal baseRank = group.isSpecialTwentyOneA()
-        ? tableRank
-        : baseRankOf(groupResults, ratingSheet, tableRank);
-    BigDecimal rank = baseRank
-        .multiply(statusCoefficient)
-        .setScale(RANK_SCALE, RoundingMode.HALF_UP);
+        ? group.ageGroup().defaultRank()
+        : baseRankOf(groupResults, ratingSheet);
+    BigDecimal rank = baseRank.multiply(statusCoefficient);
     return new GroupComparativeRank(group, rank);
   }
 
-  /**
-   * Средний ТР лучших участников, но не ниже табличного минимума. Если ТР нет, берётся табличное значение.
-   */
-  private BigDecimal baseRankOf(GroupResults groupResults, RatingSheet ratingSheet, BigDecimal tableRank) {
+  private BigDecimal baseRankOf(GroupResults groupResults, RatingSheet ratingSheet) {
+    AgeGroup ageGroup = groupResults.group().ageGroup();
+    BigDecimal defaultRank = ageGroup.defaultRank();
+    Map<String, RatingEntry> entryById = entryById(ratingSheet);
     List<ParticipantResult> competitors = countedParticipants(groupResults);
-    List<BigDecimal> currentRanks = currentRanksOf(competitors, ratingSheet);
+    List<BigDecimal> currentRanks = currentRanksOf(competitors, entryById);
     if (currentRanks.isEmpty()) {
-      return tableRank;
+      return defaultRank;
     }
-    int topSize = Math.min(topCount(competitors.size()), currentRanks.size());
-    return averageOf(currentRanks.subList(0, topSize)).max(tableRank);
+    int topCount = topCount(competitors.size());
+    BigDecimal calculatedRank = averageOf(currentRanks.subList(0, Math.min(topCount, currentRanks.size())));
+    if (calculatedRank.compareTo(defaultRank) >= 0) {
+      return calculatedRank;
+    }
+    BigDecimal sportRankAverage = sportRankAverageOf(competitors, entryById);
+    return sportRankAverage.compareTo(BigDecimal.valueOf(ageGroup.sportRankAverageThreshold())) >= 0
+        ? defaultRank
+        : calculatedRank;
   }
 
   /**
@@ -80,17 +85,45 @@ public class CompetitionRankCalculator {
         .toList();
   }
 
+  private static Map<String, RatingEntry> entryById(RatingSheet ratingSheet) {
+    return ratingSheet.entries().stream()
+        .collect(Collectors.toMap(RatingEntry::participantId, Function.identity()));
+  }
+
   /**
    * ТР учитываемых участников по убыванию.
    */
-  private static List<BigDecimal> currentRanksOf(List<ParticipantResult> competitors, RatingSheet ratingSheet) {
-    Map<String, BigDecimal> currentRankById = ratingSheet.entries().stream()
-        .collect(Collectors.toMap(RatingEntry::participantId, RatingEntry::currentRank));
+  private static List<BigDecimal> currentRanksOf(List<ParticipantResult> competitors,
+      Map<String, RatingEntry> entryById) {
     return competitors.stream()
-        .map(participant -> currentRankById.get(participant.participantId()))
+        .map(participant -> entryById.get(participant.participantId()))
+        .filter(Objects::nonNull)
+        .map(RatingEntry::currentRank)
         .filter(Objects::nonNull)
         .sorted(Comparator.reverseOrder())
         .toList();
+  }
+
+  /**
+   * Средний балл разрядов всех учитываемых участников группы (финишировавших и снятых): сумма баллов делится на
+   * количество участников. Участники без разряда дают 0 баллов. Разряд из протокола имеет приоритет, иначе берётся
+   * разряд из листа ранга.
+   */
+  private static BigDecimal sportRankAverageOf(List<ParticipantResult> competitors, Map<String, RatingEntry> entryById) {
+    int sum = competitors.stream()
+        .map(participant -> sportRankOf(participant, entryById))
+        .filter(Objects::nonNull)
+        .mapToInt(SportRank::points)
+        .sum();
+    return BigDecimal.valueOf(sum).divide(BigDecimal.valueOf(competitors.size()), MathContext.DECIMAL64);
+  }
+
+  private static SportRank sportRankOf(ParticipantResult participant, Map<String, RatingEntry> entryById) {
+    if (participant.sportRank() != null) {
+      return participant.sportRank();
+    }
+    RatingEntry entry = entryById.get(participant.participantId());
+    return entry == null ? null : entry.sportRank();
   }
 
   private int topCount(int competitorsCount) {

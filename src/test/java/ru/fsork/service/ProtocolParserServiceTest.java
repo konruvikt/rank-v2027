@@ -10,7 +10,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
-import ru.fsork.dto.AgeGroup;
+import ru.fsork.dto.AgeGenderGroup;
 import ru.fsork.dto.Competition;
 import ru.fsork.dto.CompetitionLevel;
 import ru.fsork.dto.CompetitionProtocol;
@@ -74,17 +74,17 @@ class ProtocolParserServiceTest {
   // Пять групп в порядке протокола; открытый класс «О - КЛАСС» исключён, поэтому Зайцев в результат не попадает.
   @Test
   void ageGroupsAreParsedInProtocolOrderAndOpenClassIsExcluded() {
-    List<AgeGroup> groups = parseSynthetic().groupResults().stream()
+    List<AgeGenderGroup> groups = parseSynthetic().groupResults().stream()
         .map(GroupResults::group)
         .toList();
 
-    assertEquals(List.of(AgeGroup.W10, AgeGroup.W16, AgeGroup.M12, AgeGroup.M20, AgeGroup.M21), groups);
+    assertEquals(List.of(AgeGenderGroup.W10, AgeGenderGroup.W16, AgeGenderGroup.M12, AgeGenderGroup.M20, AgeGenderGroup.M21), groups);
   }
 
   // Ж10: строка 1 — Алексеева, место 1, время 00:15:30 = 15 мин 30 с = 930 с. Строка 13 «РЕРЕЗВ» не попадает в группу.
   @Test
   void firstParticipantOfFirstGroupIsParsedCompletely() {
-    GroupResults group = findGroup(parseSynthetic(), AgeGroup.W10);
+    GroupResults group = findGroup(parseSynthetic(), AgeGenderGroup.W10);
 
     assertEquals(3, group.participants().size());
     ParticipantResult winner = group.participants().get(0);
@@ -99,7 +99,7 @@ class ProtocolParserServiceTest {
   // М12RT: строка 2 — «Громов Пётр» со статусом «снят», то есть сход (DNF). Строка 1 — финишировавший Васильев.
   @Test
   void withdrawnParticipantIsDnf() {
-    GroupResults group = findGroup(parseSynthetic(), AgeGroup.M12);
+    GroupResults group = findGroup(parseSynthetic(), AgeGenderGroup.M12);
 
     List<String> dnfNames = group.participants().stream()
         .filter(participant -> participant.status() == ParticipantStatus.DNF)
@@ -112,7 +112,7 @@ class ProtocolParserServiceTest {
   // Группа М20 в протоколе пуста (есть только заголовки): она сохраняется в результате с нулём участников.
   @Test
   void emptyGroupIsKeptWithNoParticipants() {
-    GroupResults group = findGroup(parseSynthetic(), AgeGroup.M20);
+    GroupResults group = findGroup(parseSynthetic(), AgeGenderGroup.M20);
 
     assertTrue(group.participants().isEmpty());
   }
@@ -121,8 +121,8 @@ class ProtocolParserServiceTest {
   // Ж16, строка 1: «Куликова Милана 2010 кмс Istoc 414» → год 2010, команда «Istoc» (разряд кмс отбрасывается).
   @Test
   void birthYearAndTeamAreParsed() {
-    ParticipantResult winner = findGroup(parseSynthetic(), AgeGroup.W10).participants().get(0);
-    ParticipantResult w16First = findGroup(parseSynthetic(), AgeGroup.W16).participants().get(0);
+    ParticipantResult winner = findGroup(parseSynthetic(), AgeGenderGroup.W10).participants().get(0);
+    ParticipantResult w16First = findGroup(parseSynthetic(), AgeGenderGroup.W16).participants().get(0);
 
     assertEquals(2016, winner.birthYear());
     assertEquals("Лидер", winner.team());
@@ -173,7 +173,7 @@ class ProtocolParserServiceTest {
         CompetitionLevel.ONEGO_SPRING, RatingSeries.FOREST, StartType.SEPARATE, EMPTY_SHEET);
   }
 
-  private static GroupResults findGroup(CompetitionProtocol protocol, AgeGroup ageGroup) {
+  private static GroupResults findGroup(CompetitionProtocol protocol, AgeGenderGroup ageGroup) {
     return protocol.groupResults().stream()
         .filter(group -> group.group() == ageGroup)
         .findFirst()

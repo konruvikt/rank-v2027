@@ -6,7 +6,7 @@ import java.util.Objects;
 /**
  * Ранг соревнований (Rсор) для возрастной группы.
  */
-public record GroupComparativeRank(AgeGroup group, BigDecimal comparativeRank) {
+public record GroupComparativeRank(AgeGenderGroup group, BigDecimal comparativeRank) {
 
   public GroupComparativeRank {
     Objects.requireNonNull(group, "Возрастная группа не указана");

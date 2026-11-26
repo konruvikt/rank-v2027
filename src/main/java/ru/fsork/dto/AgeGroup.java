@@ -1,73 +1,51 @@
 package ru.fsork.dto;
 
+import java.math.BigDecimal;
+
 /**
- * Возрастная группа участника: мужская (M) или женская (W) с указанным возрастом.
+ * Возрастная группа без учёта пола. Задаёт ранг по умолчанию для Rсор (таблица «Ранг возрастной группы», README 4.1)
+ * и порог среднего балла разрядов группы (README 4.3): если средний балл не ниже порога, расчётный Rсор заменяется
+ * рангом по умолчанию.
  */
 public enum AgeGroup {
-  M10(Gender.MALE, 10),
-  M12(Gender.MALE, 12),
-  M14(Gender.MALE, 14),
-  M16(Gender.MALE, 16),
-  M18(Gender.MALE, 18),
-  M20(Gender.MALE, 20),
-  M21(Gender.MALE, 21),
-  M21A(Gender.MALE, 21),
-  M35(Gender.MALE, 35),
-  M40(Gender.MALE, 40),
-  M45(Gender.MALE, 45),
-  M50(Gender.MALE, 50),
-  M55(Gender.MALE, 55),
-  M60(Gender.MALE, 60),
-  M65(Gender.MALE, 65),
-  M70(Gender.MALE, 70),
-  M75(Gender.MALE, 75),
-  M80(Gender.MALE, 80),
-  W10(Gender.FEMALE, 10),
-  W12(Gender.FEMALE, 12),
-  W14(Gender.FEMALE, 14),
-  W16(Gender.FEMALE, 16),
-  W18(Gender.FEMALE, 18),
-  W20(Gender.FEMALE, 20),
-  W21(Gender.FEMALE, 21),
-  W21A(Gender.FEMALE, 21),
-  W35(Gender.FEMALE, 35),
-  W40(Gender.FEMALE, 40),
-  W45(Gender.FEMALE, 45),
-  W50(Gender.FEMALE, 50),
-  W55(Gender.FEMALE, 55),
-  W60(Gender.FEMALE, 60),
-  W65(Gender.FEMALE, 65),
-  W70(Gender.FEMALE, 70),
-  W75(Gender.FEMALE, 75),
-  W80(Gender.FEMALE, 80);
+  AGE_10(10, 10, 5),
+  AGE_12(12, 25, 22),
+  AGE_14(14, 40, 30),
+  AGE_16(16, 55, 42),
+  AGE_18(18, 65, 52),
+  AGE_20(20, 75, 60),
+  AGE_21(21, 85, 65),
+  AGE_21A(21, 75, 58),
+  AGE_35(35, 75, 40),
+  AGE_40(40, 70, 36),
+  AGE_45(45, 65, 30),
+  AGE_50(50, 60, 26),
+  AGE_55(55, 55, 22),
+  AGE_60(60, 45, 18),
+  AGE_65(65, 35, 15),
+  AGE_70(70, 25, 12),
+  AGE_75(75, 17, 10),
+  AGE_80(80, 10, 8);
 
-  private final Gender gender;
   private final int age;
+  private final BigDecimal defaultRank;
+  private final int sportRankAverageThreshold;
 
-  AgeGroup(Gender gender, int age) {
-    this.gender = gender;
+  AgeGroup(int age, int defaultRank, int sportRankAverageThreshold) {
     this.age = age;
-  }
-
-  public Gender gender() {
-    return gender;
+    this.defaultRank = BigDecimal.valueOf(defaultRank);
+    this.sportRankAverageThreshold = sportRankAverageThreshold;
   }
 
   public int age() {
     return age;
   }
 
-  /**
-   * Ключ строки в таблице «Ранг возрастной группы» (application.yml). Для Ж21А и М21А это «21A», для остальных групп — возраст.
-   */
-  public String ageGroupRankKey() {
-    return isSpecialTwentyOneA() ? "21A" : String.valueOf(age);
+  public BigDecimal defaultRank() {
+    return defaultRank;
   }
 
-  /**
-   * Особые группы 21А (Ж21А, М21А): ранг берётся только из таблицы, Rсор не рассчитывается.
-   */
-  public boolean isSpecialTwentyOneA() {
-    return this == W21A || this == M21A;
+  public int sportRankAverageThreshold() {
+    return sportRankAverageThreshold;
   }
 }

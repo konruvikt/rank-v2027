@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.logging.Logger;
-import ru.fsork.dto.AgeGroup;
+import ru.fsork.dto.AgeGenderGroup;
 import ru.fsork.dto.GroupResults;
 import ru.fsork.dto.ParticipantResult;
 import ru.fsork.dto.RatingSheets;
@@ -158,9 +158,9 @@ class ProtocolTextParser {
   /**
    * Группа протокола и её участники. У открытого класса {@code ageGroup} равен null.
    */
-  private record Section(AgeGroup ageGroup, List<ParticipantResult> participants) {
+  private record Section(AgeGenderGroup ageGroup, List<ParticipantResult> participants) {
 
-    Section(AgeGroup ageGroup) {
+    Section(AgeGenderGroup ageGroup) {
       this(ageGroup, new ArrayList<>());
     }
 

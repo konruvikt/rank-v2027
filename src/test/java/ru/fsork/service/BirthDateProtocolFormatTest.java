@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
-import ru.fsork.dto.AgeGroup;
+import ru.fsork.dto.AgeGenderGroup;
 import ru.fsork.dto.ParticipantResult;
 import ru.fsork.dto.ParticipantStatus;
 
@@ -21,44 +21,44 @@ class BirthDateProtocolFormatTest {
   // «ЮНИОРКИ (до 21 года)»: 21 − 1 = 20, то есть W20. «МАЛЬЧИКИ» и «ЮНОШИ» дают мужские группы M10 и M14.
   @Test
   void juniorGroupTitlesMapToOneYearLessThanLimit() {
-    assertGroup("ДЕВОЧКИ (до 11 лет) 8 кп 1,400 км", AgeGroup.W10);
-    assertGroup("ДЕВОЧКИ (до 13 лет) 9 кп 1,600 км", AgeGroup.W12);
-    assertGroup("ДЕВУШКИ (до 15 лет) 12 кп 2,800 км", AgeGroup.W14);
-    assertGroup("МАЛЬЧИКИ (до 11 лет) 8 кп 1,400 км", AgeGroup.M10);
-    assertGroup("ЮНОШИ (до 15 лет) 15 кп 4,0 км", AgeGroup.M14);
-    assertGroup("ЮНИОРКИ (до 21 года) 16 кп 4,600 км", AgeGroup.W20);
+    assertGroup("ДЕВОЧКИ (до 11 лет) 8 кп 1,400 км", AgeGenderGroup.W10);
+    assertGroup("ДЕВОЧКИ (до 13 лет) 9 кп 1,600 км", AgeGenderGroup.W12);
+    assertGroup("ДЕВУШКИ (до 15 лет) 12 кп 2,800 км", AgeGenderGroup.W14);
+    assertGroup("МАЛЬЧИКИ (до 11 лет) 8 кп 1,400 км", AgeGenderGroup.M10);
+    assertGroup("ЮНОШИ (до 15 лет) 15 кп 4,0 км", AgeGenderGroup.M14);
+    assertGroup("ЮНИОРКИ (до 21 года) 16 кп 4,600 км", AgeGenderGroup.W20);
   }
 
   // «ЖЕНЩИНЫ» и «МУЖЧИНЫ» без границы возраста — взрослые группы Ж21 и М21 (как «финал» в старом формате).
   // «Ж35» и «М45» задают возраст прямо: 35 → W35, 45 → M45.
   @Test
   void adultAndVeteranGroupsAreMapped() {
-    assertGroup("ЖЕНЩИНЫ 16 кп 4,600 км", AgeGroup.W21);
-    assertGroup("МУЖЧИНЫ 18 кп 5,000 км", AgeGroup.M21);
-    assertGroup("Ж35 16 кп 4,600 км", AgeGroup.W35);
-    assertGroup("М45 16 кп", AgeGroup.M45);
+    assertGroup("ЖЕНЩИНЫ 16 кп 4,600 км", AgeGenderGroup.W21);
+    assertGroup("МУЖЧИНЫ 18 кп 5,000 км", AgeGenderGroup.M21);
+    assertGroup("Ж35 16 кп 4,600 км", AgeGenderGroup.W35);
+    assertGroup("М45 16 кп", AgeGenderGroup.M45);
   }
 
   // Ветеранские группы до 80 лет (README, таблица ранга возрастной группы): Ж60, М65, Ж70, М75, Ж80 распознаются.
   @Test
   void veteranGroupsUpToEightyAreMapped() {
-    assertGroup("Ж60 16 кп 4,600 км", AgeGroup.W60);
-    assertGroup("М65 16 кп", AgeGroup.M65);
-    assertGroup("Ж70 16 кп", AgeGroup.W70);
-    assertGroup("М75 16 кп", AgeGroup.M75);
-    assertGroup("Ж80 16 кп", AgeGroup.W80);
+    assertGroup("Ж60 16 кп 4,600 км", AgeGenderGroup.W60);
+    assertGroup("М65 16 кп", AgeGenderGroup.M65);
+    assertGroup("Ж70 16 кп", AgeGenderGroup.W70);
+    assertGroup("М75 16 кп", AgeGenderGroup.M75);
+    assertGroup("Ж80 16 кп", AgeGenderGroup.W80);
   }
 
   // Строка «Ж21А» — особая группа (README, 4.1): отдельная группа, а не открытый класс и не ошибка разбора.
   @Test
   void specialWomenTwentyOneAGroupIsMapped() {
-    assertGroup("Ж21А 16 кп 4,600 км", AgeGroup.W21A);
+    assertGroup("Ж21А 16 кп 4,600 км", AgeGenderGroup.W21A);
   }
 
   // Строка «М21А» — такая же особая группа, как Ж21А (README, 4.1): отображается в M21A, а не в ошибку разбора.
   @Test
   void specialMenTwentyOneAGroupIsMapped() {
-    assertGroup("М21А 16 кп 4,600 км", AgeGroup.M21A);
+    assertGroup("М21А 16 кп 4,600 км", AgeGenderGroup.M21A);
   }
 
   // Строка «1 Тойвонен Евгений Александрович 06.08.2018 3ю Лидер 266 8 8 00:46:42 1»:
@@ -181,7 +181,7 @@ class BirthDateProtocolFormatTest {
     assertFalse(format.isTableHeader("п/п Фамилия, Имя Г.р Разр. Команда Номер Результат Место Отст. Очки"));
   }
 
-  private void assertGroup(String line, AgeGroup expected) {
+  private void assertGroup(String line, AgeGenderGroup expected) {
     ProtocolLine.GroupHeader header = assertInstanceOf(ProtocolLine.GroupHeader.class, format.parseLine(line));
 
     assertEquals(expected, header.group());

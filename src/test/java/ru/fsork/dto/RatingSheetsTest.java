@@ -9,9 +9,9 @@ import org.junit.jupiter.api.Test;
 
 class RatingSheetsTest {
 
-  private static final RatingEntry MAN_M18 = entry("p1", AgeGroup.M18, "100");
-  private static final RatingEntry MAN_M16 = entry("p2", AgeGroup.M16, "50");
-  private static final RatingEntry WOMAN_W18 = entry("w1", AgeGroup.W18, "40");
+  private static final RatingEntry MAN_M18 = entry("p1", AgeGenderGroup.M18, "100");
+  private static final RatingEntry MAN_M16 = entry("p2", AgeGenderGroup.M16, "50");
+  private static final RatingEntry WOMAN_W18 = entry("w1", AgeGenderGroup.W18, "40");
 
   // Записи делятся по полу: в мужской лист попадают p1 (M18) и p2 (M16) в исходном порядке, в женский — w1 (W18).
   @Test
@@ -64,7 +64,7 @@ class RatingSheetsTest {
     assertEquals("Листы мужчин и женщин относятся к разным зачётам", error.getMessage());
   }
 
-  private static RatingEntry entry(String id, AgeGroup group, String rank) {
+  private static RatingEntry entry(String id, AgeGenderGroup group, String rank) {
     return new RatingEntry(id, "Имя", "Фамилия", 2000, "Команда", group, new BigDecimal(rank));
   }
 }

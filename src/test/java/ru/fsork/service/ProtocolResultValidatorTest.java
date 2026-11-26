@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
-import ru.fsork.dto.AgeGroup;
+import ru.fsork.dto.AgeGenderGroup;
 import ru.fsork.dto.ParticipantResult;
 import ru.fsork.dto.ParticipantStatus;
 
@@ -37,16 +37,16 @@ class ProtocolResultValidatorTest {
   // с сообщением в лог; 2015 (на год старше, допуск) — результат учитывается.
   @Test
   void birthYearBeyondOneYearToleranceIsViolation() {
-    assertTrue(validator.ageGroupViolation(FILE_NAME, AgeGroup.M10, finished(Duration.ofMinutes(20), 2014),
+    assertTrue(validator.ageGroupViolation(FILE_NAME, AgeGenderGroup.M10, finished(Duration.ofMinutes(20), 2014),
         COMPETITION_YEAR).isPresent());
-    assertTrue(validator.ageGroupViolation(FILE_NAME, AgeGroup.M10, finished(Duration.ofMinutes(20), 2015),
+    assertTrue(validator.ageGroupViolation(FILE_NAME, AgeGenderGroup.M10, finished(Duration.ofMinutes(20), 2015),
         COMPETITION_YEAR).isEmpty());
   }
 
   // Сообщение о игнорируемом результате содержит имя файла, участника, группу и допустимый год рождения.
   @Test
   void violationMessageNamesFileParticipantAndAllowedBirthYear() {
-    String message = validator.ageGroupViolation(FILE_NAME, AgeGroup.M10, finished(Duration.ofMinutes(20), 2014),
+    String message = validator.ageGroupViolation(FILE_NAME, AgeGenderGroup.M10, finished(Duration.ofMinutes(20), 2014),
         COMPETITION_YEAR).orElseThrow();
 
     assertTrue(message.startsWith("Протокол «test.pdf»: результат проигнорирован."), message);
@@ -57,7 +57,7 @@ class ProtocolResultValidatorTest {
   // Год рождения не распознан при разборе: соответствие проверить нельзя, поэтому результат учитывается.
   @Test
   void unknownBirthYearFits() {
-    assertTrue(validator.ageGroupViolation(FILE_NAME, AgeGroup.M10, finished(Duration.ofMinutes(20), null),
+    assertTrue(validator.ageGroupViolation(FILE_NAME, AgeGenderGroup.M10, finished(Duration.ofMinutes(20), null),
         COMPETITION_YEAR).isEmpty());
   }
 

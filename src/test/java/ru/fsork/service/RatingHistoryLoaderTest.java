@@ -2,7 +2,7 @@ package ru.fsork.service;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import ru.fsork.dto.AgeGroup;
+import ru.fsork.dto.AgeGenderGroup;
 import ru.fsork.dto.RatingEntry;
 import ru.fsork.dto.RatingFileRequest;
 import ru.fsork.dto.RatingHistory;
@@ -266,7 +266,7 @@ class RatingHistoryLoaderTest {
   }
 
   private static RatingEntry entry(String id, int currentRank, Integer competitionRank) {
-    return new RatingEntry(id, "Имя", "Фамилия", 2010, "Команда", AgeGroup.M18,
+    return new RatingEntry(id, "Имя", "Фамилия", 2010, "Команда", AgeGenderGroup.M18,
         new BigDecimal(currentRank).setScale(2),
         competitionRank == null ? null : new BigDecimal(competitionRank).setScale(2));
   }

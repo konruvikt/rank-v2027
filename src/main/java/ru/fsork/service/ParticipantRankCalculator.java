@@ -6,7 +6,7 @@ import java.math.RoundingMode;
 import java.util.List;
 import java.util.Objects;
 import ru.fsork.config.RatingConfig;
-import ru.fsork.dto.AgeGroup;
+import ru.fsork.dto.AgeGenderGroup;
 import ru.fsork.dto.GroupComparativeRank;
 import ru.fsork.dto.GroupResults;
 import ru.fsork.dto.ParticipantResult;
@@ -54,7 +54,7 @@ public class ParticipantRankCalculator {
     if (finishers.isEmpty()) {
       return List.of();
     }
-    AgeGroup group = groupResults.group();
+    AgeGenderGroup group = groupResults.group();
     GroupComparativeRank comparative = competitionRankCalculator.calculate(groupResults, ratingSheet, statusCoefficient);
     BigDecimal comparativeTime = averageTimeOfBest(finishers);
     BigDecimal competitorsDivisor = BigDecimal.valueOf(Math.max(finishers.size(), 2) - 1);
@@ -70,9 +70,13 @@ public class ParticipantRankCalculator {
               participant.lastName(),
               participant.birthYear(),
               participant.team(),
+              participant.sportRank(),
               group,
-              rankOf(timeRatio, comparative.comparativeRank(), placeMultiplier))
-              .withCalculationDetails(details);
+              rankOf(timeRatio, comparative.comparativeRank(), placeMultiplier),
+              null,
+              List.of(),
+              null,
+              details);
         })
         .toList();
   }

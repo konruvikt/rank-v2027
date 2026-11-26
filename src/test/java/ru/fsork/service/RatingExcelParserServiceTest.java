@@ -17,7 +17,7 @@ import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import ru.fsork.dto.AgeGroup;
+import ru.fsork.dto.AgeGenderGroup;
 import ru.fsork.dto.RatingEntry;
 import ru.fsork.dto.RatingFileRequest;
 import ru.fsork.dto.RatingSeries;
@@ -53,9 +53,9 @@ class RatingExcelParserServiceTest {
 
     RatingSheets sheets = service.parse(file, RatingSeries.FOREST);
 
-    assertEquals(List.of(new RatingEntry("m-1", "Иван", "Иванов", 2010, "Лидер", AgeGroup.M14,
+    assertEquals(List.of(new RatingEntry("m-1", "Иван", "Иванов", 2010, "Лидер", AgeGenderGroup.M14,
         new BigDecimal("61.38"))), sheets.male().entries());
-    assertEquals(List.of(new RatingEntry("w-1", "Мария", "Смирнова", null, "", AgeGroup.W18,
+    assertEquals(List.of(new RatingEntry("w-1", "Мария", "Смирнова", null, "", AgeGenderGroup.W18,
         new BigDecimal("90.00"))), sheets.female().entries());
   }
 
@@ -72,7 +72,7 @@ class RatingExcelParserServiceTest {
 
     RatingSheets sheets = service.parse(file, RatingSeries.FOREST);
 
-    assertEquals(List.of(new RatingEntry("m-1", "Иван", "Иванов", 2010, "Лидер", AgeGroup.M14,
+    assertEquals(List.of(new RatingEntry("m-1", "Иван", "Иванов", 2010, "Лидер", AgeGenderGroup.M14,
         new BigDecimal("100.00"))), sheets.male().entries());
   }
 
@@ -156,9 +156,9 @@ class RatingExcelParserServiceTest {
   void ratingWrittenByGeneratorIsReadBackUnchanged() throws IOException {
     Path eventDir = Files.createDirectories(tempDir.resolve("20260502_Онежская_весна_классика"));
     RatingSheets written = RatingSheets.of(RatingSeries.FOREST, List.of(
-        new RatingEntry("m-1", "Иван", "Иванов", 2010, "Лидер", AgeGroup.M14, new BigDecimal("100.00")),
-        new RatingEntry("m-2", "Олег", "Сидоров", null, "", AgeGroup.M35, new BigDecimal("81.85")),
-        new RatingEntry("w-1", "Мария", "Смирнова", 2000, "Истоки", AgeGroup.W18, new BigDecimal("61.38"))));
+        new RatingEntry("m-1", "Иван", "Иванов", 2010, "Лидер", AgeGenderGroup.M14, new BigDecimal("100.00")),
+        new RatingEntry("m-2", "Олег", "Сидоров", null, "", AgeGenderGroup.M35, new BigDecimal("81.85")),
+        new RatingEntry("w-1", "Мария", "Смирнова", 2000, "Истоки", AgeGenderGroup.W18, new BigDecimal("61.38"))));
     new RatingExcelGeneratorService().generateRatingFile(new RatingFileRequest(written,
         RatingSheets.of(RatingSeries.FOREST, List.of()), eventDir, null,
         eventDir.resolve("20260502 Онежская весна классика.pdf")));
@@ -174,9 +174,9 @@ class RatingExcelParserServiceTest {
   void competitionRankIsWrittenAndReadBackAsCache() throws IOException {
     Path eventDir = Files.createDirectories(tempDir.resolve("20260516_Второй_старт"));
     RatingSheets written = RatingSheets.of(RatingSeries.FOREST, List.of(
-        new RatingEntry("m-1", "Иван", "Иванов", 2010, "Лидер", AgeGroup.M14, new BigDecimal("100.00"),
+        new RatingEntry("m-1", "Иван", "Иванов", 2010, "Лидер", AgeGenderGroup.M14, new BigDecimal("100.00"),
             new BigDecimal("120.00")),
-        new RatingEntry("w-1", "Мария", "Смирнова", 2000, "Истоки", AgeGroup.W18, new BigDecimal("61.38"), null)));
+        new RatingEntry("w-1", "Мария", "Смирнова", 2000, "Истоки", AgeGenderGroup.W18, new BigDecimal("61.38"), null)));
     new RatingExcelGeneratorService().generateRatingFile(new RatingFileRequest(written,
         RatingSheets.of(RatingSeries.FOREST, List.of()), eventDir, null,
         eventDir.resolve("20260516 Второй старт.pdf")));

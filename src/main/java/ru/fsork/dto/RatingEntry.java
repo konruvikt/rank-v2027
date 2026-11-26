@@ -9,6 +9,7 @@ import java.util.Objects;
  * Ri сохраняется в кэше файла ранга и используется при расчёте окна следующих стартов.
  * Ранги предыдущих стартов окна (без текущего старта) с коэффициентами затухания только выводятся в файл.
  * Год рождения может быть null, если его не удалось распознать в протоколе.
+ * Разряд может быть null, если его нет ни в протоколе, ни в листе ранга.
  * Ri может быть null для записей, прочитанных из файла ранга без колонки Ri.
  * ТР до нормировки (лидер = 100) хранится в rawCurrentRank и выводится в файл; null, если не рассчитан.
  * Детали расчёта Ri (calculationDetails) выводятся в файл для проверки; null для участников без Ri и для записей из файла.
@@ -19,7 +20,8 @@ public record RatingEntry(
     String lastName,
     Integer birthYear,
     String team,
-    AgeGroup group,
+    SportRank sportRank,
+    AgeGenderGroup group,
     BigDecimal currentRank,
     BigDecimal competitionRank,
     List<WindowRank> previousWindowRanks,
@@ -51,7 +53,23 @@ public record RatingEntry(
       String lastName,
       Integer birthYear,
       String team,
-      AgeGroup group,
+      AgeGenderGroup group,
+      BigDecimal currentRank,
+      BigDecimal competitionRank,
+      List<WindowRank> previousWindowRanks,
+      BigDecimal rawCurrentRank,
+      RankCalculationDetails calculationDetails) {
+    this(participantId, firstName, lastName, birthYear, team, null, group, currentRank, competitionRank,
+        previousWindowRanks, rawCurrentRank, calculationDetails);
+  }
+
+  public RatingEntry(
+      String participantId,
+      String firstName,
+      String lastName,
+      Integer birthYear,
+      String team,
+      AgeGenderGroup group,
       BigDecimal currentRank,
       BigDecimal competitionRank,
       List<WindowRank> previousWindowRanks) {
@@ -65,7 +83,7 @@ public record RatingEntry(
       String lastName,
       Integer birthYear,
       String team,
-      AgeGroup group,
+      AgeGenderGroup group,
       BigDecimal currentRank,
       BigDecimal competitionRank) {
     this(participantId, firstName, lastName, birthYear, team, group, currentRank, competitionRank, List.of());
@@ -77,39 +95,39 @@ public record RatingEntry(
       String lastName,
       Integer birthYear,
       String team,
-      AgeGroup group,
+      AgeGenderGroup group,
       BigDecimal currentRank) {
     this(participantId, firstName, lastName, birthYear, team, group, currentRank, null, List.of());
   }
 
   public RatingEntry withCurrentRank(BigDecimal rank) {
-    return new RatingEntry(participantId, firstName, lastName, birthYear, team, group, rank, competitionRank,
-        previousWindowRanks, rawCurrentRank, calculationDetails);
+    return new RatingEntry(participantId, firstName, lastName, birthYear, team, sportRank, group, rank,
+        competitionRank, previousWindowRanks, rawCurrentRank, calculationDetails);
   }
 
   public RatingEntry withRawCurrentRank(BigDecimal rank) {
-    return new RatingEntry(participantId, firstName, lastName, birthYear, team, group, currentRank, competitionRank,
-        previousWindowRanks, rank, calculationDetails);
+    return new RatingEntry(participantId, firstName, lastName, birthYear, team, sportRank, group, currentRank,
+        competitionRank, previousWindowRanks, rank, calculationDetails);
   }
 
   public RatingEntry withCompetitionRank(BigDecimal rank) {
-    return new RatingEntry(participantId, firstName, lastName, birthYear, team, group, currentRank, rank,
-        previousWindowRanks, rawCurrentRank, calculationDetails);
+    return new RatingEntry(participantId, firstName, lastName, birthYear, team, sportRank, group, currentRank,
+        rank, previousWindowRanks, rawCurrentRank, calculationDetails);
   }
 
   public RatingEntry withPreviousWindowRanks(List<WindowRank> ranks) {
-    return new RatingEntry(participantId, firstName, lastName, birthYear, team, group, currentRank, competitionRank,
-        ranks, rawCurrentRank, calculationDetails);
+    return new RatingEntry(participantId, firstName, lastName, birthYear, team, sportRank, group, currentRank,
+        competitionRank, ranks, rawCurrentRank, calculationDetails);
   }
 
   public RatingEntry withCalculationDetails(RankCalculationDetails details) {
-    return new RatingEntry(participantId, firstName, lastName, birthYear, team, group, currentRank, competitionRank,
-        previousWindowRanks, rawCurrentRank, details);
+    return new RatingEntry(participantId, firstName, lastName, birthYear, team, sportRank, group, currentRank,
+        competitionRank, previousWindowRanks, rawCurrentRank, details);
   }
 
   /**
-   * Возвращает запись с данными из протокола: возрастную группу и команду.
-   * Команда заменяется, только если протокол её содержит (не пустая).
+   * Возвращает запись с данными из протокола: возрастную группу, команду и разряд.
+   * Команда заменяется, только если протокол её содержит (не пустая). Разряд заменяется, только если протокол его содержит.
    * Группа всегда берётся из протокола: в каждом старте участник может выступать в своей группе.
    * Год рождения не меняется: он остаётся из листа ранга.
    */
@@ -120,6 +138,7 @@ public record RatingEntry(
         lastName,
         birthYear,
         protocolEntry.team().isBlank() ? team : protocolEntry.team(),
+        protocolEntry.sportRank() != null ? protocolEntry.sportRank() : sportRank,
         protocolEntry.group(),
         currentRank,
         competitionRank,

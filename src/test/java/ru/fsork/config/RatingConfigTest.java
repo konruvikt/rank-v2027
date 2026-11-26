@@ -3,8 +3,6 @@ package ru.fsork.config;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.math.BigDecimal;
-import java.util.Map;
-import java.util.NavigableMap;
 import org.junit.jupiter.api.Test;
 
 class RatingConfigTest {
@@ -18,18 +16,7 @@ class RatingConfigTest {
     assertEquals(0, new BigDecimal("0.5").compareTo(RatingConfig.topPercent()));
   }
 
-  // Таблица «Ранг возрастной группы» из раздела 4.1 README: 21 → 85, 21А → 70, 55 → 50, 80 → 10.
-  @Test
-  void ageGroupRankIsReadFromConfig() {
-    Map<String, BigDecimal> table = RatingConfig.ageGroupRank();
-
-    assertEquals(0, new BigDecimal("85").compareTo(table.get("21")));
-    assertEquals(0, new BigDecimal("70").compareTo(table.get("21A")));
-    assertEquals(0, new BigDecimal("50").compareTo(table.get("55")));
-    assertEquals(0, new BigDecimal("10").compareTo(table.get("80")));
-  }
-
-  // Доли из rating.comparative-time и rating.competition-rank: 0.5 (1/2) и 0.34 (≈ 1/3) участников группы.
+  // Доли из rating.comparative-time и rating.competition-rank: 0.5 (1/2) и 0.34 (≈ 1/3) участников группы. и rating.competition-rank: 0.5 (1/2) и 0.34 (≈ 1/3) участников группы.
   @Test
   void comparativeTimeAndCompetitionRankShareAreReadFromConfig() {
     assertEquals(0, new BigDecimal("0.5").compareTo(RatingConfig.comparativeTimeBestShare()));

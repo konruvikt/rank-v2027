@@ -3,7 +3,7 @@ package ru.fsork.service;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import ru.fsork.dto.AgeGroup;
+import ru.fsork.dto.AgeGenderGroup;
 
 /**
  * Протокол с датой рождения, например «п/п Фамилия, Имя, Отчество Дата рожд. Разр. Команда Номер Баллы Результат Место».
@@ -62,7 +62,7 @@ class BirthDateProtocolFormat implements ProtocolFormat {
       + "(?<firstName>[^\\d\\s]\\S*)"
       + "(?:\\s+[^\\d\\s]\\S*)*"
       + "\\s+(?:\\d{2}\\.\\d{2}\\.)?(?<birthYear>\\d{4})"
-      + "(?:\\s+(?<rank>\\d[а-яё]|кмс|мсмк|мс)(?=\\s))?"
+      + "(?:\\s+" + ResultColumns.SPORT_RANK_PATTERN + ")?"
       + "(?:\\s+(?<team>.*?))?"
       + "\\s+\\d+"
       + "(?:\\s+\\d+){0,3}"
@@ -102,7 +102,7 @@ class BirthDateProtocolFormat implements ProtocolFormat {
         teamOf(participant)));
   }
 
-  private static AgeGroup ageGroupOf(Matcher header) {
+  private static AgeGenderGroup ageGroupOf(Matcher header) {
     if (header.group("gender") != null) {
       String ageLabel = header.group("age") + (header.group("special") != null ? "А" : "");
       return ProtocolFormat.ageGroupOf(header.group("gender"), ageLabel);

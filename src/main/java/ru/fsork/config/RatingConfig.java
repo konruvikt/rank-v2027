@@ -3,8 +3,6 @@ package ru.fsork.config;
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
-import java.util.Collections;
-import java.util.HashMap;
 import java.util.Map;
 import org.yaml.snakeyaml.Yaml;
 
@@ -47,18 +45,6 @@ public final class RatingConfig {
    */
   public static BigDecimal topPercent() {
     return fractionOf("top.percent", "Доля лучших стартов");
-  }
-
-  /**
-   * Таблица «Ранг возрастной группы» из секции rating.age-group-rank.
-   *
-   * @return карта «ключ группы → ранг», например «21» → 85, «21A» → 70 (см. {@link ru.fsork.dto.AgeGroup#ageGroupRankKey()})
-   */
-  public static Map<String, BigDecimal> ageGroupRank() {
-    Map<String, BigDecimal> result = new HashMap<>();
-    tableSection("age-group-rank", "Ранг возрастной группы").forEach((ageKey, rank) ->
-        result.put(String.valueOf(ageKey), parseDecimal(rank, "Ранг возрастной группы")));
-    return Collections.unmodifiableMap(result);
   }
 
   /**
@@ -129,15 +115,6 @@ public final class RatingConfig {
           title + " в файле " + CONFIG_FILE + " должна быть больше 0 и не больше 1");
     }
     return value;
-  }
-
-  private static Map<?, ?> tableSection(String key, String title) {
-    Object value = readRatingSection().get(key);
-    if (!(value instanceof Map<?, ?> table) || table.isEmpty()) {
-      throw new IllegalStateException(
-          "В файле " + CONFIG_FILE + " не указана таблица «" + title + "» (rating." + key + ")");
-    }
-    return table;
   }
 
   private static int parseInt(Object value, String title) {

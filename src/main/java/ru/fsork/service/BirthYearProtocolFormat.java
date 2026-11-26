@@ -2,7 +2,7 @@ package ru.fsork.service;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import ru.fsork.dto.AgeGroup;
+import ru.fsork.dto.AgeGenderGroup;
 
 /**
  * Протокол с годом рождения в колонке «Г.р», например «п/п Фамилия, Имя Г.р Разр. Команда Номер Результат Место Отст. Очки».
@@ -57,7 +57,7 @@ class BirthYearProtocolFormat implements ProtocolFormat {
         .orElseGet(ProtocolLine.Unrecognized::new);
   }
 
-  private static AgeGroup ageGroupOf(Matcher header) {
+  private static AgeGenderGroup ageGroupOf(Matcher header) {
     String gender = header.group("gender");
     if (header.group("final") != null) {
       return ProtocolFormat.ageGroupOf(gender, 21);

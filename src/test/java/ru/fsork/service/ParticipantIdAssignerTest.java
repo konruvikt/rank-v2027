@@ -9,7 +9,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import ru.fsork.dto.AgeGroup;
+import ru.fsork.dto.AgeGenderGroup;
 import ru.fsork.dto.Competition;
 import ru.fsork.dto.CompetitionLevel;
 import ru.fsork.dto.CompetitionProtocol;
@@ -27,7 +27,7 @@ class ParticipantIdAssignerTest {
   @Test
   void newParticipantsGetUniqueUuids() {
     CompetitionProtocol protocol = protocol(
-        group(AgeGroup.M18, finished(null, "Новиков", "Олег"), finished(null, "Орлов", "Пётр")));
+        group(AgeGenderGroup.M18, finished(null, "Новиков", "Олег"), finished(null, "Орлов", "Пётр")));
 
     List<String> ids = idsOf(assigner.assignIds(protocol));
 
@@ -40,7 +40,7 @@ class ParticipantIdAssignerTest {
   @Test
   void participantWithKnownIdKeepsIt() {
     CompetitionProtocol protocol = protocol(
-        group(AgeGroup.M18, finished("7", "Иванов", "Иван"), finished(null, "Новиков", "Олег")));
+        group(AgeGenderGroup.M18, finished("7", "Иванов", "Иван"), finished(null, "Новиков", "Олег")));
 
     List<String> ids = idsOf(assigner.assignIds(protocol));
 
@@ -52,9 +52,9 @@ class ParticipantIdAssignerTest {
   @Test
   void uuidsAreUniqueAcrossGroups() {
     CompetitionProtocol protocol = protocol(
-        group(AgeGroup.M18, finished(null, "Новиков", "Олег")),
-        group(AgeGroup.W18, finished(null, "Смирнова", "Мария")),
-        group(AgeGroup.M35, finished(null, "Сидоров", "Андрей")));
+        group(AgeGenderGroup.M18, finished(null, "Новиков", "Олег")),
+        group(AgeGenderGroup.W18, finished(null, "Смирнова", "Мария")),
+        group(AgeGenderGroup.M35, finished(null, "Сидоров", "Андрей")));
 
     List<String> ids = idsOf(assigner.assignIds(protocol));
 
@@ -66,7 +66,7 @@ class ParticipantIdAssignerTest {
   @Test
   void didNotStartParticipantAlsoGetsUuid() {
     CompetitionProtocol protocol = protocol(
-        group(AgeGroup.M18, finished(null, "Новиков", "Олег"), dnsParticipant(null, "Орлов", "Пётр")));
+        group(AgeGenderGroup.M18, finished(null, "Новиков", "Олег"), dnsParticipant(null, "Орлов", "Пётр")));
 
     List<String> ids = idsOf(assigner.assignIds(protocol));
 
@@ -76,7 +76,7 @@ class ParticipantIdAssignerTest {
 
   @Test
   void protocolWithAllIdsKnownIsUnchanged() {
-    CompetitionProtocol protocol = protocol(group(AgeGroup.M18, finished("7", "Иванов", "Иван")));
+    CompetitionProtocol protocol = protocol(group(AgeGenderGroup.M18, finished("7", "Иванов", "Иван")));
 
     CompetitionProtocol result = assigner.assignIds(protocol);
 
@@ -93,7 +93,7 @@ class ParticipantIdAssignerTest {
         null, null);
   }
 
-  private static GroupResults group(AgeGroup group, ParticipantResult... participants) {
+  private static GroupResults group(AgeGenderGroup group, ParticipantResult... participants) {
     return new GroupResults(group, List.of(participants));
   }
 

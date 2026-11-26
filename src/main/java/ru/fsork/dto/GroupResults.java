@@ -6,7 +6,7 @@ import java.util.Objects;
 /**
  * Результаты одной возрастной группы соревнования.
  */
-public record GroupResults(AgeGroup group, List<ParticipantResult> participants) {
+public record GroupResults(AgeGenderGroup group, List<ParticipantResult> participants) {
 
   public GroupResults {
     Objects.requireNonNull(group, "Возрастная группа не указана");

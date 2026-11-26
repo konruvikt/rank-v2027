@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.math.BigDecimal;
 import java.util.List;
 import org.junit.jupiter.api.Test;
-import ru.fsork.dto.AgeGroup;
+import ru.fsork.dto.AgeGenderGroup;
 import ru.fsork.dto.GroupResults;
 import ru.fsork.dto.ParticipantStatus;
 import ru.fsork.dto.RatingEntry;
@@ -38,7 +38,7 @@ class ProtocolTextParserTest {
     List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET).groups();
 
     assertEquals(1, groups.size());
-    assertEquals(AgeGroup.W10, groups.get(0).group());
+    assertEquals(AgeGenderGroup.W10, groups.get(0).group());
     assertEquals(2, groups.get(0).participants().size());
     assertNull(groups.get(0).participants().get(0).participantId());
     assertEquals(ParticipantStatus.DID_NOT_START, groups.get(0).participants().get(1).status());
@@ -130,7 +130,7 @@ class ProtocolTextParserTest {
 
     List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET).groups();
 
-    assertEquals(List.of(AgeGroup.W14, AgeGroup.M12), groups.stream().map(GroupResults::group).toList());
+    assertEquals(List.of(AgeGenderGroup.W14, AgeGenderGroup.M12), groups.stream().map(GroupResults::group).toList());
   }
 
   // Шапка страницы («дата, URL»), подвал «URL 1/9» и заголовок колонок между страницами игнорируются.
@@ -169,7 +169,7 @@ class ProtocolTextParserTest {
     List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET).groups();
 
     assertEquals(1, groups.size());
-    assertEquals(AgeGroup.W10, groups.get(0).group());
+    assertEquals(AgeGenderGroup.W10, groups.get(0).group());
   }
 
   // Группа М20 в протоколе без строк участников: она сохраняется с пустым списком, а не теряется.
@@ -185,7 +185,7 @@ class ProtocolTextParserTest {
     List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET).groups();
 
     assertEquals(2, groups.size());
-    assertEquals(AgeGroup.M20, groups.get(0).group());
+    assertEquals(AgeGenderGroup.M20, groups.get(0).group());
     assertTrue(groups.get(0).participants().isEmpty());
     assertEquals(1, groups.get(1).participants().size());
   }
@@ -208,7 +208,7 @@ class ProtocolTextParserTest {
     List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET).groups();
 
     assertEquals(1, groups.size());
-    assertEquals(AgeGroup.W14, groups.get(0).group());
+    assertEquals(AgeGenderGroup.W14, groups.get(0).group());
     assertEquals(1, groups.get(0).participants().size());
   }
 
@@ -245,7 +245,7 @@ class ProtocolTextParserTest {
     List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET).groups();
 
     assertEquals(1, groups.size());
-    assertEquals(AgeGroup.W14, groups.get(0).group());
+    assertEquals(AgeGenderGroup.W14, groups.get(0).group());
     assertEquals(1, groups.get(0).participants().size());
   }
 
@@ -263,7 +263,7 @@ class ProtocolTextParserTest {
 
     List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET).groups();
 
-    assertEquals(List.of(AgeGroup.W21, AgeGroup.M21), groups.stream().map(GroupResults::group).toList());
+    assertEquals(List.of(AgeGenderGroup.W21, AgeGenderGroup.M21), groups.stream().map(GroupResults::group).toList());
   }
 
   // «Ж21А» — особая группа (README, 4.1), а не открытый класс: она попадает в результат как группа W21A,
@@ -278,7 +278,7 @@ class ProtocolTextParserTest {
 
     List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET).groups();
 
-    assertEquals(List.of(AgeGroup.W21A), groups.stream().map(GroupResults::group).toList());
+    assertEquals(List.of(AgeGenderGroup.W21A), groups.stream().map(GroupResults::group).toList());
     assertEquals(1, groups.get(0).participants().size());
   }
 
@@ -318,7 +318,7 @@ class ProtocolTextParserTest {
     assertTrue(exception.getMessage().contains("место не указано"), exception.getMessage());
   }
 
-  // Возрастная группа «Ж30» не существует в AgeGroup, поэтому ошибка указывает строку и название группы.
+  // Возрастная группа «Ж30» не существует в AgeGenderGroup, поэтому ошибка указывает строку и название группы.
   @Test
   void unknownAgeGroupIsReportedWithLineNumber() {
     String text = """
@@ -390,7 +390,7 @@ class ProtocolTextParserTest {
 
     List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET).groups();
 
-    assertEquals(List.of(AgeGroup.W10, AgeGroup.W21), groups.stream().map(GroupResults::group).toList());
+    assertEquals(List.of(AgeGenderGroup.W10, AgeGenderGroup.W21), groups.stream().map(GroupResults::group).toList());
     assertEquals(2, groups.get(0).participants().size());
     assertEquals(1, groups.get(1).participants().size());
     assertEquals(2017, groups.get(0).participants().get(0).birthYear());
@@ -406,7 +406,7 @@ class ProtocolTextParserTest {
         1 Иванов Иван 2010 Лидер 835 00:15:30 1 40
         """;
     RatingSheets sheet = RatingSheets.of(RatingSeries.FOREST, List.of(
-        new RatingEntry("m-a", "Иван", "Иванов", 2010, "Лидер", AgeGroup.M16, new BigDecimal("100"))));
+        new RatingEntry("m-a", "Иван", "Иванов", 2010, "Лидер", AgeGenderGroup.M16, new BigDecimal("100"))));
 
     List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, sheet).groups();
 

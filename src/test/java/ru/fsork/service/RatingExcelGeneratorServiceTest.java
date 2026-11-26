@@ -24,7 +24,7 @@ import org.apache.poi.xssf.usermodel.XSSFFont;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import ru.fsork.dto.AgeGroup;
+import ru.fsork.dto.AgeGenderGroup;
 import ru.fsork.dto.RankCalculationDetails;
 import ru.fsork.dto.RatingEntry;
 import ru.fsork.dto.RatingFileRequest;
@@ -32,30 +32,33 @@ import ru.fsork.dto.RatingParameter;
 import ru.fsork.dto.WindowStart;
 import ru.fsork.dto.RatingSeries;
 import ru.fsork.dto.RatingSheets;
+import ru.fsork.dto.SportRank;
 import ru.fsork.dto.WindowRank;
 
 class RatingExcelGeneratorServiceTest {
 
   private static final List<String> HEADERS = List.of(
-      "№", "Фамилия", "Имя", "Год рождения", "Команда", "Группа", "Текущий ранг", "Пред. ранг", "Изм. ранга",
+      "№", "Фамилия", "Имя", "Разряд", "Год рождения", "Команда", "Группа", "Текущий ранг", "Пред. ранг", "Изм. ранга",
       "Пред. место", "Изм. места", "Ранг предыдущих стартов", "Ранг соревнования участника",
       "Текущий ранг без приведения к 100", "Первый множитель: t_сравнит / t_участника", "Rсор",
       "Третий множитель: 1 − k × ((S − 1) / (N − 1))", "ID участника");
   private static final int PLACE = 0;
   private static final int LAST_NAME = 1;
   private static final int FIRST_NAME = 2;
-  private static final int RANK = 6;
-  private static final int PREVIOUS_RANK = 7;
-  private static final int RANK_CHANGE = 8;
-  private static final int PREVIOUS_PLACE = 9;
-  private static final int PLACE_CHANGE = 10;
-  private static final int WINDOW_RANKS = 11;
-  private static final int COMPETITION_RANK = 12;
-  private static final int RAW_RANK = 13;
-  private static final int TIME_RATIO = 14;
-  private static final int COMPARATIVE_RANK = 15;
-  private static final int PLACE_MULTIPLIER = 16;
-  private static final int ID = 17;
+  private static final int SPORT_RANK = 3;
+  private static final int BIRTH_YEAR = 4;
+  private static final int RANK = 7;
+  private static final int PREVIOUS_RANK = 8;
+  private static final int RANK_CHANGE = 9;
+  private static final int PREVIOUS_PLACE = 10;
+  private static final int PLACE_CHANGE = 11;
+  private static final int WINDOW_RANKS = 12;
+  private static final int COMPETITION_RANK = 13;
+  private static final int RAW_RANK = 14;
+  private static final int TIME_RATIO = 15;
+  private static final int COMPARATIVE_RANK = 16;
+  private static final int PLACE_MULTIPLIER = 17;
+  private static final int ID = 18;
 
   private static final String RANK_CHANGE_FORMAT = "+0.00;-0.00;0.00";
   private static final String PLACE_CHANGE_FORMAT = "+0;-0;\"-\"";
@@ -78,8 +81,9 @@ class RatingExcelGeneratorServiceTest {
 
   // ---------- структура листа ----------
 
-  // Заголовки идут в заданном порядке: номер, фамилия, имя — в начале; «Ранг предыдущих стартов» (L), «Ранг соревнования
-  // участника» (M), «Текущий ранг без приведения к 100» (N), детали расчёта Ri (O–Q: первый множитель, Rсор, третий множитель) и «ID участника» (R) — в конце.
+  // Заголовки идут в заданном порядке: номер, фамилия, имя, разряд — в начале; «Ранг предыдущих стартов» (M), «Ранг
+  // соревнования участника» (N), «Текущий ранг без приведения к 100» (O), детали расчёта Ri (P–R: первый множитель,
+  // Rсор, третий множитель) и «ID участника» (S) — в конце.
   @Test
   void headerRowHasShortTitlesWithWindowColumnAtTheEnd() throws IOException {
     Path file = generateFirstRating(RatingSheets.of(RatingSeries.FOREST, List.of(male("a", "Алексеев", "80"))));
@@ -126,7 +130,7 @@ class RatingExcelGeneratorServiceTest {
       Sheet sheet = workbook.getSheet("Мужчины");
       String filterRef = ((org.apache.poi.xssf.usermodel.XSSFSheet) sheet).getCTWorksheet()
           .getAutoFilter().getRef();
-      assertEquals("A1:R4", filterRef);
+      assertEquals("A1:S4", filterRef);
     }
   }
 
@@ -141,6 +145,20 @@ class RatingExcelGeneratorServiceTest {
       assertEquals(List.of("Алексеев", "Хромов", "Беляев"), lastNamesOf(sheet));
       assertEquals(1.0, sheet.getRow(1).getCell(PLACE).getNumericCellValue());
       assertEquals(3.0, sheet.getRow(3).getCell(PLACE).getNumericCellValue());
+    }
+  }
+
+  // Колонка «Разряд» (D) заполняется из протокола так же, как команда: КМС пишется текстом «КМС», без разряда — пустая ячейка.
+  @Test
+  void sportRankIsWrittenAfterFirstName() throws IOException {
+    RatingEntry withRank = new RatingEntry("a", "Иван", "Алексеев", 2005, "Лидер", SportRank.KMS,
+        AgeGenderGroup.M21, new BigDecimal("80"), null, List.of(), null, null);
+    Path file = generateFirstRating(RatingSheets.of(RatingSeries.FOREST, List.of(withRank, male("x", "Хромов", "60"))));
+
+    try (XSSFWorkbook workbook = open(file)) {
+      Sheet sheet = workbook.getSheet("Мужчины");
+      assertEquals("КМС", sheet.getRow(1).getCell(SPORT_RANK).getStringCellValue());
+      assertTrue(isBlank(sheet.getRow(2), SPORT_RANK));
     }
   }
 
@@ -197,9 +215,9 @@ class RatingExcelGeneratorServiceTest {
 
   @Test
   void competitionRankIsWrittenToCacheColumnBeforeId() throws IOException {
-    RatingEntry withRi = new RatingEntry("a", "Имя", "Алексеев", 2000, "Лидер", AgeGroup.M18,
+    RatingEntry withRi = new RatingEntry("a", "Имя", "Алексеев", 2000, "Лидер", AgeGenderGroup.M18,
         new BigDecimal("80"), new BigDecimal("45.678"));
-    RatingEntry withoutRi = new RatingEntry("x", "Имя", "Хромов", 2000, "Лидер", AgeGroup.M18,
+    RatingEntry withoutRi = new RatingEntry("x", "Имя", "Хромов", 2000, "Лидер", AgeGenderGroup.M18,
         new BigDecimal("60"));
     Path file = generateFirstRating(RatingSheets.of(RatingSeries.FOREST, List.of(withRi, withoutRi)));
 
@@ -226,11 +244,11 @@ class RatingExcelGeneratorServiceTest {
   // Пустой год рождения не записывается в ячейку.
   @Test
   void unknownBirthYearLeavesCellEmpty() throws IOException {
-    RatingEntry noYear = new RatingEntry("a", "Иван", "Алексеев", null, "Лидер", AgeGroup.M21, new BigDecimal("80"));
+    RatingEntry noYear = new RatingEntry("a", "Иван", "Алексеев", null, "Лидер", AgeGenderGroup.M21, new BigDecimal("80"));
     Path file = generateFirstRating(RatingSheets.of(RatingSeries.FOREST, List.of(noYear)));
 
     try (XSSFWorkbook workbook = open(file)) {
-      Cell birthYear = workbook.getSheet("Мужчины").getRow(1).getCell(3);
+      Cell birthYear = workbook.getSheet("Мужчины").getRow(1).getCell(BIRTH_YEAR);
       assertTrue(birthYear == null || birthYear.getCellType() == CellType.BLANK);
     }
   }
@@ -310,9 +328,9 @@ class RatingExcelGeneratorServiceTest {
   // «КОНДРАТОВ» → «Кондратов», «виктор» → «Виктор». Регистр в данных участника не влияет на расчёт.
   @Test
   void lastAndFirstNameAreWrittenWithSingleCapitalLetter() throws IOException {
-    RatingEntry entry = new RatingEntry("k", "ВИКТОР", "КОНДРАТОВ", 1980, "Лидер", AgeGroup.M21,
+    RatingEntry entry = new RatingEntry("k", "ВИКТОР", "КОНДРАТОВ", 1980, "Лидер", AgeGenderGroup.M21,
         new BigDecimal("50"));
-    RatingEntry lowercase = new RatingEntry("l", "анна", "петрова", 1990, "Лидер", AgeGroup.M21,
+    RatingEntry lowercase = new RatingEntry("l", "анна", "петрова", 1990, "Лидер", AgeGenderGroup.M21,
         new BigDecimal("40"));
     RatingSheets current = RatingSheets.of(RatingSeries.FOREST, List.of(entry, lowercase));
 
@@ -616,7 +634,7 @@ class RatingExcelGeneratorServiceTest {
   }
 
   private static RatingEntry male(String id, String lastName, String rank) {
-    return new RatingEntry(id, "Иван", lastName, 2005, "Лидер", AgeGroup.M21, new BigDecimal(rank));
+    return new RatingEntry(id, "Иван", lastName, 2005, "Лидер", AgeGenderGroup.M21, new BigDecimal(rank));
   }
 
   private static XSSFWorkbook open(Path file) throws IOException {

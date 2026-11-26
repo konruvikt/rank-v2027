@@ -1,6 +1,6 @@
 package ru.fsork.service;
 
-import ru.fsork.dto.AgeGroup;
+import ru.fsork.dto.AgeGenderGroup;
 import ru.fsork.dto.ParticipantResult;
 
 /**
@@ -10,7 +10,7 @@ import ru.fsork.dto.ParticipantResult;
 sealed interface ProtocolLine {
 
   /** Заголовок возрастной группы, например «Ж10RR» или «ДЕВОЧКИ (до 11 лет)». */
-  record GroupHeader(AgeGroup group) implements ProtocolLine {
+  record GroupHeader(AgeGenderGroup group) implements ProtocolLine {
   }
 
   /** Заголовок открытого класса: строки после него в ранг не входят. */

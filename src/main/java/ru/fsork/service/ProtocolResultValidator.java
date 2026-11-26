@@ -2,7 +2,7 @@ package ru.fsork.service;
 
 import java.time.Duration;
 import java.util.Optional;
-import ru.fsork.dto.AgeGroup;
+import ru.fsork.dto.AgeGenderGroup;
 import ru.fsork.dto.ParticipantResult;
 
 /**
@@ -27,7 +27,7 @@ class ProtocolResultValidator {
    *
    * @return сообщение о проигнорированном результате, или пусто, если год рождения соответствует группе или не распознан
    */
-  Optional<String> ageGroupViolation(String fileName, AgeGroup group, ParticipantResult result, int competitionYear) {
+  Optional<String> ageGroupViolation(String fileName, AgeGenderGroup group, ParticipantResult result, int competitionYear) {
     try {
       ageGroupValidator.validate(result.lastName() + " " + result.firstName(), group, result.birthYear(),
           competitionYear);

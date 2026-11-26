@@ -1,6 +1,6 @@
 package ru.fsork.service;
 
-import ru.fsork.dto.AgeGroup;
+import ru.fsork.dto.AgeGenderGroup;
 import ru.fsork.dto.Gender;
 
 /**
@@ -24,7 +24,7 @@ class AgeGroupValidator {
    *
    * @throws IllegalArgumentException если год рождения отличается от границы группы больше чем на {@link #AGE_TOLERANCE_YEARS} год
    */
-  void validate(String participantName, AgeGroup group, Integer birthYear, int competitionYear) {
+  void validate(String participantName, AgeGenderGroup group, Integer birthYear, int competitionYear) {
     if (birthYear == null || group.age() == UNRESTRICTED_GROUP_AGE) {
       return;
     }
@@ -40,7 +40,7 @@ class AgeGroupValidator {
     }
   }
 
-  private static String groupLabel(AgeGroup group) {
+  private static String groupLabel(AgeGenderGroup group) {
     String gender = group.gender() == Gender.MALE ? "М" : "Ж";
     return gender + group.age();
   }

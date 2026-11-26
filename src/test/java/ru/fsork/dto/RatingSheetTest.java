@@ -12,7 +12,7 @@ class RatingSheetTest {
   // Лист пола MALE принимает только участников мужских групп. Участница группы W18 в мужской лист не попадает.
   @Test
   void rejectsEntryOfAnotherGenderWithRussianMessage() {
-    RatingEntry woman = new RatingEntry("w1", "Имя", "Фамилия", 2000, "Команда", AgeGroup.W18, new BigDecimal("50"));
+    RatingEntry woman = new RatingEntry("w1", "Имя", "Фамилия", 2000, "Команда", AgeGenderGroup.W18, new BigDecimal("50"));
 
     IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
         () -> new RatingSheet(RatingSeries.FOREST, Gender.MALE, List.of(woman)));
@@ -23,7 +23,7 @@ class RatingSheetTest {
   // Мужской лист с мужчиной из группы M18 создаётся без ошибок, записи сохраняются в том же порядке.
   @Test
   void acceptsEntriesOfItsOwnGender() {
-    RatingEntry man = new RatingEntry("m1", "Имя", "Фамилия", 2000, "Команда", AgeGroup.M18, new BigDecimal("50"));
+    RatingEntry man = new RatingEntry("m1", "Имя", "Фамилия", 2000, "Команда", AgeGenderGroup.M18, new BigDecimal("50"));
 
     RatingSheet sheet = new RatingSheet(RatingSeries.FOREST, Gender.MALE, List.of(man));
 

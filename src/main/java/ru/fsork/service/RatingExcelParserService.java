@@ -19,12 +19,13 @@ import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
-import ru.fsork.dto.AgeGroup;
+import ru.fsork.dto.AgeGenderGroup;
 import ru.fsork.dto.Gender;
 import ru.fsork.dto.RatingEntry;
 import ru.fsork.dto.RatingSeries;
 import ru.fsork.dto.RatingSheet;
 import ru.fsork.dto.RatingSheets;
+import ru.fsork.dto.SportRank;
 
 /**
  * Читает Excel-файл ранга, созданный {@link RatingExcelGeneratorService}: листы «Мужчины», «Женщины»
@@ -39,6 +40,8 @@ public class RatingExcelParserService {
   private static final List<RatingColumn> REQUIRED_COLUMNS = List.of(RatingColumn.PARTICIPANT_ID,
       RatingColumn.LAST_NAME, RatingColumn.FIRST_NAME, RatingColumn.BIRTH_YEAR, RatingColumn.TEAM,
       RatingColumn.GROUP, RatingColumn.RANK);
+  private static final List<RatingColumn> OPTIONAL_COLUMNS = List.of(RatingColumn.COMPETITION_RANK,
+      RatingColumn.SPORT_RANK);
   private static final int RANK_SCALE = 2;
   private static final int HEADER_ROW = 0;
   private static final int FIRST_DATA_ROW = 1;
@@ -120,9 +123,11 @@ public class RatingExcelParserService {
       }
       columns.put(column, index);
     }
-    Integer competitionRankIndex = indexByTitle.get(RatingColumn.COMPETITION_RANK.title());
-    if (competitionRankIndex != null) {
-      columns.put(RatingColumn.COMPETITION_RANK, competitionRankIndex);
+    for (RatingColumn column : OPTIONAL_COLUMNS) {
+      Integer index = indexByTitle.get(column.title());
+      if (index != null) {
+        columns.put(column, index);
+      }
     }
     return columns;
   }
@@ -143,13 +148,32 @@ public class RatingExcelParserService {
         textOf(cellOf(row, columns, RatingColumn.LAST_NAME)),
         birthYearOf(cellOf(row, columns, RatingColumn.BIRTH_YEAR), location),
         textOf(cellOf(row, columns, RatingColumn.TEAM)),
+        sportRankOf(row, columns, location),
         ageGroupOf(textOf(cellOf(row, columns, RatingColumn.GROUP)), location),
         rankOf(cellOf(row, columns, RatingColumn.RANK), location),
-        competitionRankOf(row, columns, location));
+        competitionRankOf(row, columns, location),
+        List.of(),
+        null,
+        null);
   }
 
   private static Cell cellOf(Row row, Map<RatingColumn, Integer> columns, RatingColumn column) {
     return row.getCell(columns.get(column));
+  }
+
+  private static SportRank sportRankOf(Row row, Map<RatingColumn, Integer> columns, String location) {
+    if (!columns.containsKey(RatingColumn.SPORT_RANK)) {
+      return null;
+    }
+    String text = textOf(cellOf(row, columns, RatingColumn.SPORT_RANK));
+    if (text.isEmpty()) {
+      return null;
+    }
+    try {
+      return SportRank.ofLabel(text);
+    } catch (IllegalArgumentException e) {
+      throw new IllegalArgumentException("Неизвестный разряд «" + text + "» в " + location, e);
+    }
   }
 
   private static BigDecimal competitionRankOf(Row row, Map<RatingColumn, Integer> columns, String location) {
@@ -163,9 +187,9 @@ public class RatingExcelParserService {
     return rankOf(cell, location);
   }
 
-  private static AgeGroup ageGroupOf(String text, String location) {
+  private static AgeGenderGroup ageGroupOf(String text, String location) {
     try {
-      return AgeGroup.valueOf(text);
+      return AgeGenderGroup.valueOf(text);
     } catch (IllegalArgumentException e) {
       throw new IllegalArgumentException("Неизвестная возрастная группа «" + text + "» в " + location, e);
     }

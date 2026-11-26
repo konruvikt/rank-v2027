@@ -10,7 +10,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
-import ru.fsork.dto.AgeGroup;
+import ru.fsork.dto.AgeGenderGroup;
 import ru.fsork.dto.Competition;
 import ru.fsork.dto.CompetitionLevel;
 import ru.fsork.dto.CompetitionProtocol;
@@ -39,10 +39,10 @@ class CurrentRankUpdateServiceTest {
   // n = ceil(0,5 × 3) = 2 → лучшие 75 и 50 → сырой ТР = (75 + 50) / 2 = 62,50. Единственный участник листа — лидер → ТР = 100,00.
   @Test
   void participantWithoutStartGetsWindowAverageWithZeroForCurrentStart() {
-    RatingSheets previous = sheet(RatingSeries.FOREST, rating("p1", AgeGroup.M18, "50"));
+    RatingSheets previous = sheet(RatingSeries.FOREST, rating("p1", AgeGenderGroup.M18, "50"));
     List<RatingSheets> history = List.of(
-        sheet(RatingSeries.FOREST, cached("p1", AgeGroup.M18, "100", "100")),
-        sheet(RatingSeries.FOREST, cached("p1", AgeGroup.M18, "100", "100")));
+        sheet(RatingSeries.FOREST, cached("p1", AgeGenderGroup.M18, "100", "100")),
+        sheet(RatingSeries.FOREST, cached("p1", AgeGenderGroup.M18, "100", "100")));
 
     RatingSheets result = service.update(protocol(StartType.SEPARATE, RatingSeries.FOREST), previous, history);
 
@@ -56,9 +56,9 @@ class CurrentRankUpdateServiceTest {
   // История пуста → окно из одного старта, n = 1 → ТР = 110,00 → нормировка лидера до 100,00.
   @Test
   void competitionRankOfFinisherIsCalculatedFromActualPreviousRating() {
-    RatingSheets previous = sheet(RatingSeries.FOREST, rating("p1", AgeGroup.M18, "100"));
+    RatingSheets previous = sheet(RatingSeries.FOREST, rating("p1", AgeGenderGroup.M18, "100"));
     CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
-        group(AgeGroup.M18, finished("p1", 1, 100)));
+        group(AgeGenderGroup.M18, finished("p1", 1, 100)));
 
     RatingSheets result = service.update(protocol, previous, List.of());
 
@@ -71,12 +71,12 @@ class CurrentRankUpdateServiceTest {
   // Единственный участник листа — лидер → ТР = 100,00 после нормировки. Сырой ТР хранится рядом с нормированным.
   @Test
   void rawRankBeforeNormalizationIsKeptNextToNormalizedRank() {
-    RatingSheets previous = sheet(RatingSeries.FOREST, rating("p1", AgeGroup.M18, "100"));
+    RatingSheets previous = sheet(RatingSeries.FOREST, rating("p1", AgeGenderGroup.M18, "100"));
     List<RatingSheets> history = List.of(
-        sheet(RatingSeries.FOREST, cached("p1", AgeGroup.M18, "400", "400")),
-        sheet(RatingSeries.FOREST, cached("p1", AgeGroup.M18, "200", "200")));
+        sheet(RatingSeries.FOREST, cached("p1", AgeGenderGroup.M18, "400", "400")),
+        sheet(RatingSeries.FOREST, cached("p1", AgeGenderGroup.M18, "200", "200")));
     CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
-        group(AgeGroup.M18, finished("p1", 1, 100)));
+        group(AgeGenderGroup.M18, finished("p1", 1, 100)));
 
     RatingSheets result = service.update(protocol, previous, history);
 
@@ -88,10 +88,10 @@ class CurrentRankUpdateServiceTest {
   // Текущий старт (Ri 103, позиция 0) не попадает в колонку, но участвует в расчёте ТР.
   @Test
   void weightedRanksOfWindowAreStoredPerParticipantWithoutNormalization() {
-    RatingSheets previous = sheet(RatingSeries.FOREST, rating("p1", AgeGroup.M18, "100"));
-    List<RatingSheets> history = List.of(sheet(RatingSeries.FOREST, cached("p1", AgeGroup.M18, "100", "100")));
+    RatingSheets previous = sheet(RatingSeries.FOREST, rating("p1", AgeGenderGroup.M18, "100"));
+    List<RatingSheets> history = List.of(sheet(RatingSeries.FOREST, cached("p1", AgeGenderGroup.M18, "100", "100")));
     CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
-        group(AgeGroup.M18, finished("p1", 1, 100)));
+        group(AgeGenderGroup.M18, finished("p1", 1, 100)));
 
     RatingSheets result = service.update(protocol, previous, history);
 
@@ -104,12 +104,12 @@ class CurrentRankUpdateServiceTest {
   // Единственный участник листа — лидер → ТР = 100,00.
   @Test
   void olderStartsAreWeightedByWindowCoefficientsAndCurrentStartIsIncluded() {
-    RatingSheets previous = sheet(RatingSeries.FOREST, rating("p1", AgeGroup.M18, "100"));
+    RatingSheets previous = sheet(RatingSeries.FOREST, rating("p1", AgeGenderGroup.M18, "100"));
     List<RatingSheets> history = List.of(
-        sheet(RatingSeries.FOREST, cached("p1", AgeGroup.M18, "200", "200")),
-        sheet(RatingSeries.FOREST, cached("p1", AgeGroup.M18, "100", "100")));
+        sheet(RatingSeries.FOREST, cached("p1", AgeGenderGroup.M18, "200", "200")),
+        sheet(RatingSeries.FOREST, cached("p1", AgeGenderGroup.M18, "100", "100")));
     CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
-        group(AgeGroup.M18, finished("p1", 1, 100)));
+        group(AgeGenderGroup.M18, finished("p1", 1, 100)));
 
     RatingSheets result = service.update(protocol, previous, history);
 
@@ -123,7 +123,7 @@ class CurrentRankUpdateServiceTest {
   @Test
   void newcomerWithoutHistoryTakesCompetitionRankAsCurrentRank() {
     CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
-        group(AgeGroup.M18, finished("newcomer", 1, 100)));
+        group(AgeGenderGroup.M18, finished("newcomer", 1, 100)));
 
     RatingSheets result = service.update(protocol, sheet(RatingSeries.FOREST), List.of());
 
@@ -137,8 +137,8 @@ class CurrentRankUpdateServiceTest {
   @Test
   void newParticipantsAreAddedToSheetOfTheirOwnGender() {
     CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
-        group(AgeGroup.M18, finished("newman", 1, 100)),
-        group(AgeGroup.W20, finished("newwoman", 1, 100)));
+        group(AgeGenderGroup.M18, finished("newman", 1, 100)),
+        group(AgeGenderGroup.W20, finished("newwoman", 1, 100)));
 
     RatingSheets result = service.update(protocol, sheet(RatingSeries.FOREST), List.of());
 
@@ -154,13 +154,13 @@ class CurrentRankUpdateServiceTest {
   @Test
   void changedGroupIsValidatedBySheetBirthYearAndNewGroupIsTakenIntoSheet() {
     RatingSheets previous = sheet(RatingSeries.FOREST, new RatingEntry("p1", "Имя", "Фамилия", 2010, "Лидер",
-        AgeGroup.M16, new BigDecimal("100")));
+        AgeGenderGroup.M16, new BigDecimal("100")));
     CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
-        group(AgeGroup.M18, finished("p1", 1, 100, 2010, "Лидер")));
+        group(AgeGenderGroup.M18, finished("p1", 1, 100, 2010, "Лидер")));
 
     RatingEntry updated = entryOf(service.update(protocol, previous, List.of()), "p1");
 
-    assertEquals(AgeGroup.M18, updated.group());
+    assertEquals(AgeGenderGroup.M18, updated.group());
     assertEquals(Integer.valueOf(2010), updated.birthYear());
     assertEquals(new BigDecimal("100.00"), updated.currentRank());
   }
@@ -170,9 +170,9 @@ class CurrentRankUpdateServiceTest {
   @Test
   void changedGroupWithSheetBirthYearOutsideNewGroupIsRejected() {
     RatingSheets previous = sheet(RatingSeries.FOREST, new RatingEntry("p2", "Имя", "Фамилия", 2006, "Лидер",
-        AgeGroup.M20, new BigDecimal("100")));
+        AgeGenderGroup.M20, new BigDecimal("100")));
     CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
-        group(AgeGroup.M18, finished("p2", 1, 100, 2006, "Лидер")));
+        group(AgeGenderGroup.M18, finished("p2", 1, 100, 2006, "Лидер")));
 
     IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
         () -> service.update(protocol, previous, List.of()));
@@ -186,9 +186,9 @@ class CurrentRankUpdateServiceTest {
   @Test
   void birthYearFromProtocolIsIgnoredForExistingParticipant() {
     RatingSheets previous = sheet(RatingSeries.FOREST, new RatingEntry("p1", "Имя", "Фамилия", 2010, "Лидер",
-        AgeGroup.M16, new BigDecimal("100")));
+        AgeGenderGroup.M16, new BigDecimal("100")));
     CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
-        group(AgeGroup.M16, finished("p1", 1, 100, 2005, "Лидер")));
+        group(AgeGenderGroup.M16, finished("p1", 1, 100, 2005, "Лидер")));
 
     RatingEntry updated = entryOf(service.update(protocol, previous, List.of()), "p1");
 
@@ -200,7 +200,7 @@ class CurrentRankUpdateServiceTest {
   @Test
   void groupM10IsIncludedInRanking() {
     CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
-        group(AgeGroup.M10, finished("kid", 1, 100)));
+        group(AgeGenderGroup.M10, finished("kid", 1, 100)));
 
     RatingSheets result = service.update(protocol, sheet(RatingSeries.FOREST), List.of());
 
@@ -212,9 +212,9 @@ class CurrentRankUpdateServiceTest {
   @Test
   void teamIsTakenFromProtocolAndBirthYearIsKeptFromSheet() {
     RatingSheets previous = sheet(RatingSeries.FOREST, new RatingEntry("p1", "Имя", "Фамилия", 2010, "Лидер",
-        AgeGroup.M18, new BigDecimal("100")));
+        AgeGenderGroup.M18, new BigDecimal("100")));
     CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
-        group(AgeGroup.M18, finished("p1", 1, 100, 1990, "Istoc")));
+        group(AgeGenderGroup.M18, finished("p1", 1, 100, 1990, "Istoc")));
 
     RatingEntry updated = entryOf(service.update(protocol, previous, List.of()), "p1");
 
@@ -226,7 +226,7 @@ class CurrentRankUpdateServiceTest {
   @Test
   void newParticipantGetsBirthYearAndTeamFromProtocol() {
     CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
-        group(AgeGroup.M18, finished("newcomer", 1, 100, 2009, "Лидер")));
+        group(AgeGenderGroup.M18, finished("newcomer", 1, 100, 2009, "Лидер")));
 
     RatingEntry created = entryOf(service.update(protocol, sheet(RatingSeries.FOREST), List.of()), "newcomer");
 
@@ -237,9 +237,9 @@ class CurrentRankUpdateServiceTest {
   // Протокол другого зачёта не может обновить лист ранга: сообщаем понятной ошибкой.
   @Test
   void protocolOfAnotherSeriesIsRejectedWithRussianMessage() {
-    RatingSheets previous = sheet(RatingSeries.PARK, rating("p1", AgeGroup.M18, "100"));
+    RatingSheets previous = sheet(RatingSeries.PARK, rating("p1", AgeGenderGroup.M18, "100"));
     CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
-        group(AgeGroup.M18, finished("p1", 1, 100)));
+        group(AgeGenderGroup.M18, finished("p1", 1, 100)));
 
     IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
         () -> service.update(protocol, previous, List.of()));
@@ -251,10 +251,10 @@ class CurrentRankUpdateServiceTest {
   // Участник с ТР 0 исключается из ранга. p2 финишировал: Ri = 100,00, единственный участник листа — лидер → ТР = 100,00.
   @Test
   void participantWithZeroRankIsExcludedFromSheet() {
-    RatingSheets previous = sheet(RatingSeries.FOREST, rating("p1", AgeGroup.M18, "50"),
-        rating("p2", AgeGroup.M18, "100"));
+    RatingSheets previous = sheet(RatingSeries.FOREST, rating("p1", AgeGenderGroup.M18, "50"),
+        rating("p2", AgeGenderGroup.M18, "100"));
     CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
-        group(AgeGroup.M18, finished("p2", 1, 100)));
+        group(AgeGenderGroup.M18, finished("p2", 1, 100)));
 
     RatingSheets result = service.update(protocol, previous, List.of());
 
@@ -281,11 +281,11 @@ class CurrentRankUpdateServiceTest {
   // У p2 деталей нет: в этом старте ему Ri не рассчитывался.
   @Test
   void calculationDetailsAreKeptOnlyForParticipantsWhoRanInStart() {
-    RatingSheets previous = sheet(RatingSeries.FOREST, rating("p1", AgeGroup.M18, "100"),
-        rating("p2", AgeGroup.M18, "50"));
-    List<RatingSheets> history = List.of(sheet(RatingSeries.FOREST, cached("p2", AgeGroup.M18, "50", "100")));
+    RatingSheets previous = sheet(RatingSeries.FOREST, rating("p1", AgeGenderGroup.M18, "100"),
+        rating("p2", AgeGenderGroup.M18, "50"));
+    List<RatingSheets> history = List.of(sheet(RatingSeries.FOREST, cached("p2", AgeGenderGroup.M18, "50", "100")));
     CompetitionProtocol protocol = protocol(StartType.SEPARATE, RatingSeries.FOREST,
-        group(AgeGroup.M18, finished("p1", 1, 600), didNotStart("p2")));
+        group(AgeGenderGroup.M18, finished("p1", 1, 600), didNotStart("p2")));
 
     RatingSheets result = service.update(protocol, previous, history);
 
@@ -326,12 +326,12 @@ class CurrentRankUpdateServiceTest {
     return sheet.entries().stream().map(RatingEntry::participantId).toList();
   }
 
-  private static RatingEntry rating(String id, AgeGroup group, String currentRank) {
+  private static RatingEntry rating(String id, AgeGenderGroup group, String currentRank) {
     return new RatingEntry(id, "Имя", "Фамилия", 2000, "Лидер", group, new BigDecimal(currentRank));
   }
 
   // Запись истории: ТР и Ri (кэш) предыдущего старта.
-  private static RatingEntry cached(String id, AgeGroup group, String currentRank, String competitionRank) {
+  private static RatingEntry cached(String id, AgeGenderGroup group, String currentRank, String competitionRank) {
     return new RatingEntry(id, "Имя", "Фамилия", 2000, "Лидер", group,
         new BigDecimal(currentRank), new BigDecimal(competitionRank));
   }
@@ -343,7 +343,7 @@ class CurrentRankUpdateServiceTest {
     return new CompetitionProtocol(competition, List.of(groups));
   }
 
-  private static GroupResults group(AgeGroup group, ParticipantResult... participants) {
+  private static GroupResults group(AgeGenderGroup group, ParticipantResult... participants) {
     return new GroupResults(group, List.of(participants));
   }
 

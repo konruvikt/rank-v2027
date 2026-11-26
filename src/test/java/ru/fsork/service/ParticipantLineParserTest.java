@@ -15,6 +15,44 @@ class ParticipantLineParserTest {
 
   private final ParticipantLineParser parser = new ParticipantLineParser();
 
+  // Разряд 1ю из колонки «Разр.» сохраняется как разряд и не попадает в команду; команда — «Лидер».
+  @Test
+  void sportRankIsParsedSeparatelyFromTeam() {
+    ParticipantResult result = parse("1 Вангонен Полина 2016 1ю Лидер 835 00:15:30 1 40");
+
+    assertEquals(ru.fsork.dto.SportRank.FIRST_YOUTH, result.sportRank());
+    assertEquals("Лидер", result.team());
+  }
+
+  // Разряд «1» (не юношеский) распознаётся так же, как и «1ю»: 1 Иванов Иван 2000 1 Лидер → разряд 1, команда «Лидер».
+  // Разряд мсмк в нижнем регистре также находит МСМК.
+  @Test
+  void numericAndTitleSportRanksAreParsed() {
+    ParticipantResult numeric = parse("1 Иванов Иван 2000 1 Лидер 835 00:15:30 1 40");
+    ParticipantResult title = parse("2 Петров Пётр 1990 мсмк Лидер 835 00:16:30 2 +1:00 30");
+
+    assertEquals(ru.fsork.dto.SportRank.FIRST, numeric.sportRank());
+    assertEquals("Лидер", numeric.team());
+    assertEquals(ru.fsork.dto.SportRank.MSMK, title.sportRank());
+    assertEquals("Лидер", title.team());
+  }
+
+  // Строки из протоколов: «3р» у Павловой (2014, команда «Лидер»), «1р» у Хайрулловой (2013, команда «Istoc»),
+  // «2ю» у Ежковой (2016, команда «Лидер»). Все разряды распознаются, команда не захватывает разряд.
+  @Test
+  void rSuffixAndYouthRanksFromRealProtocolLinesAreParsed() {
+    ParticipantResult regular = parse("2 Павлова Екатерина 2014 3р Лидер 184 00:21:25 2 +2:36");
+    ParticipantResult firstRegular = parse("1 Хайруллова Дарина 2013 1р Istoc 139 00:29:11 1");
+    ParticipantResult secondYouth = parse("7 Ежкова Олеся 2016 2ю Лидер 165 00:31:20 7 +12:31");
+
+    assertEquals(ru.fsork.dto.SportRank.THIRD, regular.sportRank());
+    assertEquals("Лидер", regular.team());
+    assertEquals(ru.fsork.dto.SportRank.FIRST, firstRegular.sportRank());
+    assertEquals("Istoc", firstRegular.team());
+    assertEquals(ru.fsork.dto.SportRank.SECOND_YOUTH, secondYouth.sportRank());
+    assertEquals("Лидер", secondYouth.team());
+  }
+
   // Время 00:17:36 = 17 × 60 + 36 = 1056 с. Место 2. Отставание «+2:06» и очки 37 в результат не входят.
   @Test
   void finishedParticipantWithGapIsParsedWithTimeAndPlace() {

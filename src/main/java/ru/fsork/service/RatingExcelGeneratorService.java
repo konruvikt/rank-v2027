@@ -229,6 +229,9 @@ public class RatingExcelGeneratorService {
     setNumber(row, RatingColumn.PLACE, place);
     setText(row, RatingColumn.LAST_NAME, capitalized(entry.lastName()));
     setText(row, RatingColumn.FIRST_NAME, capitalized(entry.firstName()));
+    if (entry.sportRank() != null) {
+      setText(row, RatingColumn.SPORT_RANK, entry.sportRank().label());
+    }
     if (entry.birthYear() != null) {
       setNumber(row, RatingColumn.BIRTH_YEAR, entry.birthYear());
     }

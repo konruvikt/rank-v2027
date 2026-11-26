@@ -1,6 +1,6 @@
 package ru.fsork.service;
 
-import ru.fsork.dto.AgeGroup;
+import ru.fsork.dto.AgeGenderGroup;
 
 /**
  * Формат протокола: правила распознавания таблицы участников и разбора каждой строки.
@@ -25,21 +25,21 @@ interface ProtocolFormat {
   /**
    * Возрастная группа по полу и возрасту: «Ж» и 10 дают W10, «М» и 45 дают M45.
    *
-   * @throws IllegalArgumentException если такой группы нет в {@link AgeGroup}
+   * @throws IllegalArgumentException если такой группы нет в {@link AgeGenderGroup}
    */
-  static AgeGroup ageGroupOf(String gender, int age) {
+  static AgeGenderGroup ageGroupOf(String gender, int age) {
     return ageGroupOf(gender, String.valueOf(age));
   }
 
   /**
    * Возрастная группа по полу и метке возраста: «Ж»/«М» и «21А» дают W21A/M21A (особая группа, Cyrillic «А» заменяется на «A»).
    *
-   * @throws IllegalArgumentException если такой группы нет в {@link AgeGroup}
+   * @throws IllegalArgumentException если такой группы нет в {@link AgeGenderGroup}
    */
-  static AgeGroup ageGroupOf(String gender, String ageLabel) {
+  static AgeGenderGroup ageGroupOf(String gender, String ageLabel) {
     String prefix = gender.equals("Ж") ? "W" : "M";
     try {
-      return AgeGroup.valueOf(prefix + ageLabel.replace('А', 'A'));
+      return AgeGenderGroup.valueOf(prefix + ageLabel.replace('А', 'A'));
     } catch (IllegalArgumentException e) {
       throw new IllegalArgumentException("неизвестная возрастная группа «" + gender + ageLabel + "»", e);
     }
