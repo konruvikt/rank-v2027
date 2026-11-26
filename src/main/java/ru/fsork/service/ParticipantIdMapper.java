@@ -1,6 +1,7 @@
 package ru.fsork.service;
 
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -17,7 +18,8 @@ import ru.fsork.dto.RatingSheets;
  *   <li>пол, фамилия, имя, год рождения (команда не учитывается);</li>
  *   <li>пол и три параметра из фамилии, имени, года рождения и команды; на этом этапе пропускается один из них.</li>
  * </ol>
- * Если на этапе найдено больше одной записи, результат не определён: возвращаем null и логируем записи.
+ * Если на этапе найдено больше одной записи, берём запись с наибольшим текущим рангом (при равенстве — первую в листе),
+ * логируем все совпадения и не создаём новый id.
  */
 class ParticipantIdMapper {
 
@@ -38,7 +40,7 @@ class ParticipantIdMapper {
    * @param team        команда из протокола, пустая строка, если её нет
    * @param gender      пол участника, по нему выбирается лист ранга
    * @param ratingSheets ранг того же зачёта
-   * @return id найденного участника, или null, если участник не найден или найдено несколько записей
+   * @return id найденного участника, или null, если участник не найден
    */
   String findParticipantId(String lastName, String firstName, Integer birthYear, String team, Gender gender,
       RatingSheets ratingSheets) {
@@ -53,7 +55,7 @@ class ParticipantIdMapper {
    *
    * @param queries      участники протокола в порядке протокола
    * @param ratingSheets ранг того же зачёта
-   * @return id в том же порядке, что и queries; null там, где участник не найден или найдено несколько записей
+   * @return id в том же порядке, что и queries; null там, где участник не найден
    */
   List<String> findParticipantIds(List<Query> queries, RatingSheets ratingSheets) {
     Objects.requireNonNull(ratingSheets, "Ранг зачёта не указан");
@@ -70,28 +72,30 @@ class ParticipantIdMapper {
             .filter(entry -> !takenIds.contains(entry.participantId()))
             .filter(entry -> query.matches(entry, criteria))
             .toList();
-        if (found.size() == 1) {
-          ids[index] = found.getFirst().participantId();
-          takenIds.add(ids[index]);
-          resolved[index] = true;
-        } else if (found.size() > 1) {
-          LOG.warning(ambiguityMessage(query, found));
-          resolved[index] = true;
+        if (found.isEmpty()) {
+          continue;
         }
+        RatingEntry chosen = found.stream().max(Comparator.comparing(RatingEntry::currentRank)).orElseThrow();
+        if (found.size() > 1) {
+          LOG.warning(ambiguityMessage(query, chosen, found));
+        }
+        ids[index] = chosen.participantId();
+        takenIds.add(ids[index]);
+        resolved[index] = true;
       }
     }
     return Arrays.asList(ids);
   }
 
-  private static String ambiguityMessage(Query query, List<RatingEntry> found) {
+  private static String ambiguityMessage(Query query, RatingEntry chosen, List<RatingEntry> found) {
     String candidates = found.stream()
         .map(entry -> "id «" + entry.participantId() + "» (" + entry.lastName() + " " + entry.firstName()
-            + ", год " + entry.birthYear() + ", команда «" + entry.team() + "»)")
+            + ", год " + entry.birthYear() + ", команда «" + entry.team() + "», текущий ранг " + entry.currentRank() + ")")
         .reduce((first, second) -> first + "; " + second)
         .orElse("");
-    return "Участник " + query.describe() + " похож сразу на несколько участников прошлого ранга, "
-        + "поэтому ему назначен новый id. Возможные совпадения: " + candidates
-        + ". Проверьте участника вручную.";
+    return "Участник " + query.describe() + " похож сразу на несколько участников прошлого ранга. "
+        + "Выбрана запись id «" + chosen.participantId() + "» с наибольшим текущим рангом " + chosen.currentRank()
+        + ", новый id не создан. Все совпадения: " + candidates + ". Проверьте участника вручную.";
   }
 
   private enum Criterion {

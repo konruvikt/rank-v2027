@@ -99,11 +99,21 @@ public class RatingExcelParserService {
     List<RatingEntry> entries = new ArrayList<>();
     for (int rowIndex = FIRST_DATA_ROW; rowIndex <= sheet.getLastRowNum(); rowIndex++) {
       Row row = sheet.getRow(rowIndex);
-      if (row != null) {
+      if (row != null && !isBlank(row)) {
         entries.add(readEntry(row, sheetName, columns));
       }
     }
     return new RatingSheet(series, gender, entries);
+  }
+
+  // Строка без непустых ячеек — пустая строка листа (например, оставшаяся после удаления участника), а не участник.
+  private static boolean isBlank(Row row) {
+    for (Cell cell : row) {
+      if (!textOf(cell).isEmpty()) {
+        return false;
+      }
+    }
+    return true;
   }
 
   private static Map<RatingColumn, Integer> columnsOf(Sheet sheet, String sheetName) {

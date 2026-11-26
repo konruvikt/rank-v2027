@@ -10,6 +10,7 @@ import java.io.OutputStream;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.Row;
@@ -138,6 +139,27 @@ class RatingExcelParserServiceTest {
         List.of());
 
     assertThrows(IllegalArgumentException.class, () -> service.parse(file, RatingSeries.FOREST));
+  }
+
+  // Строка 3 листа «Мужчины» пуста: остаётся после удаления участника из файла (ячеек нет или все ячейки пустые).
+  // Такая строка не участник, ошибки быть не должно; участники до и после неё читаются.
+  @Test
+  void blankRowsInSheetAreSkipped() throws IOException {
+    Object[] rowWithEmptyCells = new Object[HEADERS.size()];
+    Arrays.fill(rowWithEmptyCells, "");
+    Path file = writeRatingFile(tempDir.resolve("rating.xlsx"), "FOREST", HEADERS,
+        List.<Object[]>of(rowOf(HEADERS, "m-1", "Иванов", "Иван", 2010, "Лидер", "M14", 100),
+            new Object[HEADERS.size()],
+            rowWithEmptyCells,
+            rowOf(HEADERS, "m-2", "Петров", "Пётр", 2011, "Лидер", "M12", 50)),
+        List.of());
+
+    RatingSheets sheets = service.parse(file, RatingSeries.FOREST);
+
+    assertEquals(List.of(
+        new RatingEntry("m-1", "Иван", "Иванов", 2010, "Лидер", AgeGenderGroup.M14, new BigDecimal("100.00")),
+        new RatingEntry("m-2", "Пётр", "Петров", 2011, "Лидер", AgeGenderGroup.M12, new BigDecimal("50.00"))),
+        sheets.male().entries());
   }
 
   @Test

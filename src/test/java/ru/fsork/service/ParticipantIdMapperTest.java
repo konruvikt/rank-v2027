@@ -106,15 +106,15 @@ class ParticipantIdMapperTest {
     assertNull(mapper.findParticipantId("Петров", "Ив", 2010, "Лидер", Gender.FEMALE, sheet));
   }
 
-  // Этап 1 находит двух: p1 и p2 оба «Петров Иван 2010, M16». Возвращаем null и логируем текущего участника и найденных.
-  // Проверяем, что в логе есть фамилия, имя и оба id.
+  // Этап 1 находит двух: p1 «Петров Иван 2010, Лидер, текущий ранг 10» и p2 «Петров Иван 2010, Istoc, текущий ранг 20», оба M16.
+  // Берём запись с бо́льшим текущим рангом: p2 (20 > 10). Новый id не создаётся, в логе есть оба кандидата и выбранный ранг.
   @Test
-  void ambiguousFirstStageReturnsNullAndLogsAllFoundEntries() {
+  void ambiguousFirstStagePicksEntryWithHigherCurrentRankAndLogsAllFoundEntries() {
     RatingSheets sheet = sheet(
-        entry("p1", "Иван", "Петров", 2010, "Лидер", AgeGenderGroup.M16),
-        entry("p2", "Иван", "Петров", 2010, "Istoc", AgeGenderGroup.M16));
+        entry("p1", "Иван", "Петров", 2010, "Лидер", AgeGenderGroup.M16, new BigDecimal("10")),
+        entry("p2", "Иван", "Петров", 2010, "Istoc", AgeGenderGroup.M16, new BigDecimal("20")));
 
-    assertNull(mapper.findParticipantId("Петров", "Иван", 2010, "Лидер", Gender.MALE, sheet));
+    assertEquals("p2", mapper.findParticipantId("Петров", "Иван", 2010, "Лидер", Gender.MALE, sheet));
 
     assertEquals(1, loggedMessages.size());
     String message = loggedMessages.get(0);
@@ -123,19 +123,57 @@ class ParticipantIdMapperTest {
     assertTrue(message.contains("p2"));
   }
 
-  // Этап 1 пуст. Этап 2 без имени: p1 «Петров Иван 2010, Лидер» и p2 «Петров Игорь 2010, Лидер» оба совпадают
-  // по «пол, фамилия, год, команда». Два результата на этапе 2 → null и лог.
+  // Этап 1 пуст. Этап 2 без имени: p1 «Петров Иван 2010, Лидер, ранг 5» и p2 «Петров Игорь 2010, Лидер, ранг 7»
+  // оба совпадают по «пол, фамилия, год, команда». Берём p2 (7 > 5), лог содержит оба id.
   @Test
-  void ambiguousSecondStageReturnsNullAndLogsAllFoundEntries() {
+  void ambiguousSecondStagePicksEntryWithHigherCurrentRankAndLogsAllFoundEntries() {
     RatingSheets sheet = sheet(
-        entry("p1", "Иван", "Петров", 2010, "Лидер", AgeGenderGroup.M16),
-        entry("p2", "Игорь", "Петров", 2010, "Лидер", AgeGenderGroup.M16));
+        entry("p1", "Иван", "Петров", 2010, "Лидер", AgeGenderGroup.M16, new BigDecimal("5")),
+        entry("p2", "Игорь", "Петров", 2010, "Лидер", AgeGenderGroup.M16, new BigDecimal("7")));
 
-    assertNull(mapper.findParticipantId("Петров", "Ив", 2010, "Лидер", Gender.MALE, sheet));
+    assertEquals("p2", mapper.findParticipantId("Петров", "Ив", 2010, "Лидер", Gender.MALE, sheet));
 
     assertEquals(1, loggedMessages.size());
     assertTrue(loggedMessages.get(0).contains("p1"));
     assertTrue(loggedMessages.get(0).contains("p2"));
+  }
+
+  // Равный текущий ранг у p1 и p2 (оба 10). Побеждает первая запись листа, результат детерминирован.
+  @Test
+  void ambiguousMatchWithEqualCurrentRankPicksFirstEntryOfSheet() {
+    RatingSheets sheet = sheet(
+        entry("p1", "Иван", "Петров", 2010, "Лидер", AgeGenderGroup.M16, new BigDecimal("10")),
+        entry("p2", "Иван", "Петров", 2010, "Istoc", AgeGenderGroup.M16, new BigDecimal("10")));
+
+    assertEquals("p1", mapper.findParticipantId("Петров", "Иван", 2010, "Лидер", Gender.MALE, sheet));
+    assertEquals(1, loggedMessages.size());
+  }
+
+  // Трое кандидатов на этапе 1 с рангами 3, 30 и 12: побеждает p2 (30), новый id не создаётся, лог один.
+  @Test
+  void ambiguousMatchOfThreeEntriesPicksHighestCurrentRank() {
+    RatingSheets sheet = sheet(
+        entry("p1", "Иван", "Петров", 2010, "Лидер", AgeGenderGroup.M16, new BigDecimal("3")),
+        entry("p2", "Иван", "Петров", 2010, "Лидер", AgeGenderGroup.M16, new BigDecimal("30")),
+        entry("p3", "Иван", "Петров", 2010, "Лидер", AgeGenderGroup.M16, new BigDecimal("12")));
+
+    assertEquals("p2", mapper.findParticipantId("Петров", "Иван", 2010, "Лидер", Gender.MALE, sheet));
+    assertEquals(1, loggedMessages.size());
+  }
+
+  // Петров Иван 2010 (ранг 10, id p1) и Петров Иван 2010 (ранг 20, id p2) — два участника протокола с одинаковыми ФИО.
+  // Первый участник получает p2 (больший ранг). Второй не может взять p2, остаётся p1 — так ни один id не назначается дважды.
+  @Test
+  void highestRankEntryTakenByOneParticipantIsNotGivenToAnotherParticipant() {
+    RatingSheets sheet = sheet(
+        entry("p1", "Иван", "Петров", 2010, "Лидер", AgeGenderGroup.M16, new BigDecimal("10")),
+        entry("p2", "Иван", "Петров", 2010, "Лидер", AgeGenderGroup.M16, new BigDecimal("20")));
+
+    List<String> ids = mapper.findParticipantIds(List.of(
+        new ParticipantIdMapper.Query("Петров", "Иван", 2010, "Лидер", Gender.MALE),
+        new ParticipantIdMapper.Query("Петров", "Иван", 2010, "Лидер", Gender.MALE)), sheet);
+
+    assertEquals(Arrays.asList("p2", "p1"), ids);
   }
 
   // Ни один этап не находит совпадения: в листе другой участник с другими фамилией и годом.
@@ -194,6 +232,11 @@ class ParticipantIdMapperTest {
 
   private static RatingEntry entry(String id, String firstName, String lastName, Integer birthYear, String team,
       AgeGenderGroup group) {
-    return new RatingEntry(id, firstName, lastName, birthYear, team, group, BigDecimal.TEN);
+    return entry(id, firstName, lastName, birthYear, team, group, BigDecimal.TEN);
+  }
+
+  private static RatingEntry entry(String id, String firstName, String lastName, Integer birthYear, String team,
+      AgeGenderGroup group, BigDecimal currentRank) {
+    return new RatingEntry(id, firstName, lastName, birthYear, team, group, currentRank);
   }
 }
