@@ -1,7 +1,9 @@
 package ru.fsork.dto;
 
+import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -16,6 +18,7 @@ import java.util.Objects;
  * @param ignoredResults       сообщения о проигнорированных результатах протокола; пишутся на лист «Метаданные»
  * @param windowStarts         старты окна от текущего к самому старому с коэффициентами (число стартов в зачёте)
  * @param parameters           общие параметры соревнования (формулы и коэффициенты); пишутся на лист «Метаданные»
+ * @param groupAverageSportRanks средний балл разрядов каждой группы старта; пишется в колонку «Средний разряд группы»
  */
 public record RatingFileRequest(
     RatingSheets ratingSheets,
@@ -25,7 +28,8 @@ public record RatingFileRequest(
     Path protocolFile,
     List<String> ignoredResults,
     List<WindowStart> windowStarts,
-    List<RatingParameter> parameters) {
+    List<RatingParameter> parameters,
+    Map<AgeGenderGroup, BigDecimal> groupAverageSportRanks) {
 
   public RatingFileRequest {
     Objects.requireNonNull(ratingSheets, "Ранг зачёта не указан");
@@ -35,9 +39,18 @@ public record RatingFileRequest(
     Objects.requireNonNull(ignoredResults, "Список проигнорированных результатов не указан");
     Objects.requireNonNull(windowStarts, "Старты окна не указаны");
     Objects.requireNonNull(parameters, "Общие параметры соревнования не указаны");
+    Objects.requireNonNull(groupAverageSportRanks, "Средние баллы разрядов групп не указаны");
     ignoredResults = List.copyOf(ignoredResults);
     windowStarts = List.copyOf(windowStarts);
     parameters = List.copyOf(parameters);
+    groupAverageSportRanks = Map.copyOf(groupAverageSportRanks);
+  }
+
+  public RatingFileRequest(RatingSheets ratingSheets, RatingSheets previousRatingSheets, Path targetDirectory,
+      Path previousRatingFile, Path protocolFile, List<String> ignoredResults, List<WindowStart> windowStarts,
+      List<RatingParameter> parameters) {
+    this(ratingSheets, previousRatingSheets, targetDirectory, previousRatingFile, protocolFile, ignoredResults,
+        windowStarts, parameters, Map.of());
   }
 
   public RatingFileRequest(RatingSheets ratingSheets, RatingSheets previousRatingSheets, Path targetDirectory,

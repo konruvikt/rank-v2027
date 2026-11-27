@@ -28,6 +28,7 @@ import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import ru.fsork.dto.AgeGenderGroup;
 import ru.fsork.dto.Gender;
 import ru.fsork.dto.RatingEntry;
 import ru.fsork.dto.RatingFileRequest;
@@ -108,7 +109,7 @@ public class RatingExcelGeneratorService {
         previousRatingFile, request.protocolFile(), generatedAt, request.ignoredResults(),
         request.parameters());
     Path file = targetDirectory.resolve(fileName(eventDate));
-    writeWorkbook(file, ratingSheets, previousSheets, metadata);
+    writeWorkbook(file, ratingSheets, previousSheets, metadata, request.groupAverageSportRanks());
     return file;
   }
 
@@ -168,14 +169,14 @@ public class RatingExcelGeneratorService {
   }
 
   private static void writeWorkbook(Path file, RatingSheets ratingSheets, RatingSheets previousSheets,
-      List<MetadataItem> metadata) {
+      List<MetadataItem> metadata, Map<AgeGenderGroup, BigDecimal> groupAverageSportRanks) {
     try (XSSFWorkbook workbook = new XSSFWorkbook();
          OutputStream out = Files.newOutputStream(file)) {
       RatingExcelStyles styles = new RatingExcelStyles(workbook);
       for (Gender gender : Gender.values()) {
         Sheet sheet = workbook.createSheet(sheetName(gender));
         writeRatingSheet(sheet, ratingSheets.sheetOf(gender), previousSheets.sheetOf(gender),
-            ratingSheets.series(), styles);
+            ratingSheets.series(), styles, groupAverageSportRanks);
       }
       writeMetadata(workbook.createSheet(METADATA_SHEET_NAME), metadata, styles.header());
       workbook.write(out);
@@ -185,14 +186,14 @@ public class RatingExcelGeneratorService {
   }
 
   private static void writeRatingSheet(Sheet sheet, RatingSheet ratingSheet, RatingSheet previousSheet,
-      RatingSeries series, RatingExcelStyles styles) {
+      RatingSeries series, RatingExcelStyles styles, Map<AgeGenderGroup, BigDecimal> groupAverageSportRanks) {
     List<RatingEntry> sortedEntries = sortedEntriesOf(ratingSheet);
     Map<String, PreviousStanding> previousById = previousStandingsOf(previousSheet);
     writeHeader(sheet, styles.header());
     for (int index = 0; index < sortedEntries.size(); index++) {
       int place = index + 1;
       writeEntry(sheet.createRow(place), place, sortedEntries.get(index), previousById,
-          sortedEntries.size(), series, styles);
+          sortedEntries.size(), series, styles, groupAverageSportRanks);
     }
     sheet.createFreezePane(FROZEN_COLUMNS, FROZEN_ROWS);
     sheet.setAutoFilter(new CellRangeAddress(0, sortedEntries.size(), 0, RatingColumn.values().length - 1));
@@ -225,7 +226,8 @@ public class RatingExcelGeneratorService {
   }
 
   private static void writeEntry(Row row, int place, RatingEntry entry, Map<String, PreviousStanding> previousById,
-      int participants, RatingSeries series, RatingExcelStyles styles) {
+      int participants, RatingSeries series, RatingExcelStyles styles,
+      Map<AgeGenderGroup, BigDecimal> groupAverageSportRanks) {
     setNumber(row, RatingColumn.PLACE, place);
     setText(row, RatingColumn.LAST_NAME, capitalized(entry.lastName()));
     setText(row, RatingColumn.FIRST_NAME, capitalized(entry.firstName()));
@@ -248,6 +250,10 @@ public class RatingExcelGeneratorService {
     if (entry.competitionRank() != null) {
       BigDecimal competitionRank = entry.competitionRank().setScale(RANK_SCALE, RoundingMode.HALF_UP);
       competitionRankCell.setCellValue(competitionRank.doubleValue());
+    }
+    BigDecimal groupAverageSportRank = groupAverageSportRanks.get(entry.group());
+    if (groupAverageSportRank != null) {
+      setNumber(row, RatingColumn.GROUP_AVERAGE_SPORT_RANK, groupAverageSportRank.doubleValue());
     }
     setText(row, RatingColumn.PARTICIPANT_ID, entry.participantId());
     if (!entry.previousWindowRanks().isEmpty()) {

@@ -28,6 +28,7 @@ public class RatingCalculationService {
   private final RatingWindowCalculator windowCalculator;
   private final CurrentRankUpdateService rankUpdater;
   private final RatingExcelGeneratorService excelGenerator = new RatingExcelGeneratorService();
+  private final GroupSportRankCalculator groupSportRankCalculator = new GroupSportRankCalculator();
 
   public RatingCalculationService() {
     this(new ProtocolParserService());
@@ -70,7 +71,8 @@ public class RatingCalculationService {
     List<WindowStart> windowStarts = windowStartsOf(folder, history.startNames());
     Path file = excelGenerator.generateRatingFile(new RatingFileRequest(rating, history.latestRating(), folder,
         history.latestRatingFile(), protocolFile, protocolWithIds.ignoredResults(), windowStarts,
-        RatingParametersDescriber.describe(config.level(), config.startType(), windowStarts.size())));
+        RatingParametersDescriber.describe(config.level(), config.startType(), windowStarts.size()),
+        groupSportRankCalculator.averagesOf(protocolWithIds.groupResults())));
     LOG.info("Ранг сохранён в файл: " + file.toAbsolutePath());
     return file;
   }

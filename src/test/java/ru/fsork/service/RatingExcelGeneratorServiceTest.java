@@ -14,6 +14,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.Row;
@@ -41,7 +42,7 @@ class RatingExcelGeneratorServiceTest {
       "№", "Фамилия", "Имя", "Разряд", "Год рождения", "Команда", "Группа", "Текущий ранг", "Пред. ранг", "Изм. ранга",
       "Пред. место", "Изм. места", "Ранг предыдущих стартов", "Ранг соревнования участника",
       "Текущий ранг без приведения к 100", "Первый множитель: t_сравнит / t_участника", "Rсор",
-      "Третий множитель: 1 − k × ((S − 1) / (N − 1))", "ID участника");
+      "Средний разряд группы", "Третий множитель: 1 − k × ((S − 1) / (N − 1))", "ID участника");
   private static final int PLACE = 0;
   private static final int LAST_NAME = 1;
   private static final int FIRST_NAME = 2;
@@ -57,8 +58,9 @@ class RatingExcelGeneratorServiceTest {
   private static final int RAW_RANK = 14;
   private static final int TIME_RATIO = 15;
   private static final int COMPARATIVE_RANK = 16;
-  private static final int PLACE_MULTIPLIER = 17;
-  private static final int ID = 18;
+  private static final int GROUP_AVERAGE_SPORT_RANK = 17;
+  private static final int PLACE_MULTIPLIER = 18;
+  private static final int ID = 19;
 
   private static final String RANK_CHANGE_FORMAT = "+0.00;-0.00;0.00";
   private static final String PLACE_CHANGE_FORMAT = "+0;-0;\"-\"";
@@ -82,8 +84,8 @@ class RatingExcelGeneratorServiceTest {
   // ---------- структура листа ----------
 
   // Заголовки идут в заданном порядке: номер, фамилия, имя, разряд — в начале; «Ранг предыдущих стартов» (M), «Ранг
-  // соревнования участника» (N), «Текущий ранг без приведения к 100» (O), детали расчёта Ri (P–R: первый множитель,
-  // Rсор, третий множитель) и «ID участника» (S) — в конце.
+  // соревнования участника» (N), «Текущий ранг без приведения к 100» (O), детали расчёта Ri (P–S: первый множитель,
+  // Rсор, «Средний разряд группы», третий множитель) и «ID участника» (T) — в конце.
   @Test
   void headerRowHasShortTitlesWithWindowColumnAtTheEnd() throws IOException {
     Path file = generateFirstRating(RatingSheets.of(RatingSeries.FOREST, List.of(male("a", "Алексеев", "80"))));
@@ -119,7 +121,7 @@ class RatingExcelGeneratorServiceTest {
     }
   }
 
-  // Фильтр включён на весь диапазон таблицы: строки 1..N+1 и столбцы A..R (18 столбцов, включая детали расчёта).
+  // Фильтр включён на весь диапазон таблицы: строки 1..N+1 и столбцы A..T (20 столбцов, включая детали расчёта).
   // Для 3 участников диапазон A1:R4 (заголовок + 3 строки).
   @Test
   void autoFilterCoversHeaderAndAllRowsOfTheSheet() throws IOException {
@@ -130,7 +132,7 @@ class RatingExcelGeneratorServiceTest {
       Sheet sheet = workbook.getSheet("Мужчины");
       String filterRef = ((org.apache.poi.xssf.usermodel.XSSFSheet) sheet).getCTWorksheet()
           .getAutoFilter().getRef();
-      assertEquals("A1:S4", filterRef);
+      assertEquals("A1:T4", filterRef);
     }
   }
 
@@ -238,6 +240,23 @@ class RatingExcelGeneratorServiceTest {
       Cell rank = workbook.getSheet("Мужчины").getRow(1).getCell(RANK);
       assertEquals(33.33, rank.getNumericCellValue(), 1e-9);
       assertEquals("0.00", rank.getCellStyle().getDataFormatString());
+    }
+  }
+
+  // Колонка «Средний разряд группы» стоит сразу за «Rсор» и берёт средний балл разрядов группы участника из протокола
+  // (M21: 30,00). Группа без стартовавших в протоколе (M35) — ячейка пустая.
+  @Test
+  void groupAverageSportRankIsWrittenAfterComparativeRank() throws IOException {
+    RatingEntry runner = male("a", "Алексеев", "80");
+    RatingEntry otherGroup = new RatingEntry("x", "Иван", "Хромов", 2005, "Лидер", AgeGenderGroup.M35,
+        new BigDecimal("60"));
+    Path file = generateFirstRating(RatingSheets.of(RatingSeries.FOREST, List.of(runner, otherGroup)),
+        Map.of(AgeGenderGroup.M21, new BigDecimal("30.00")));
+
+    try (XSSFWorkbook workbook = open(file)) {
+      Sheet sheet = workbook.getSheet("Мужчины");
+      assertEquals(30.0, sheet.getRow(1).getCell(GROUP_AVERAGE_SPORT_RANK).getNumericCellValue(), 1e-9);
+      assertTrue(isBlank(sheet.getRow(2), GROUP_AVERAGE_SPORT_RANK));
     }
   }
 
@@ -600,8 +619,13 @@ class RatingExcelGeneratorServiceTest {
   // ---------- вспомогательные методы ----------
 
   private Path generateFirstRating(RatingSheets current) {
+    return generateFirstRating(current, Map.of());
+  }
+
+  private Path generateFirstRating(RatingSheets current, Map<AgeGenderGroup, BigDecimal> groupAverageSportRanks) {
     return generator.generateRatingFile(new RatingFileRequest(current,
-        RatingSheets.of(current.series(), List.of()), eventDirectory(), null, protocolFile()));
+        RatingSheets.of(current.series(), List.of()), eventDirectory(), null, protocolFile(), List.of(), List.of(),
+        List.of(), groupAverageSportRanks));
   }
 
   private Path generateWithPrevious(RatingSheets current, RatingSheets previous) {

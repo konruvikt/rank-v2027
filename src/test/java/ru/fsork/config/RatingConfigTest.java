@@ -8,10 +8,10 @@ import org.junit.jupiter.api.Test;
 class RatingConfigTest {
 
   // Окно и процент лучших читаются из секций rating.window и rating.top в application.yml.
-  // Окно 12 стартов, самый старый старт окна весит 0,91 (убывание 1,00 → 0,91), зачётными считаются 50% стартов окна.
+  // Окно 10 стартов, самый старый старт окна весит 0,91 (убывание 1,00 → 0,91), зачётными считаются 50% стартов окна.
   @Test
   void windowAndTopPercentAreReadFromConfig() {
-    assertEquals(12, RatingConfig.windowSize());
+    assertEquals(10, RatingConfig.windowSize());
     assertEquals(0, new BigDecimal("0.91").compareTo(RatingConfig.windowMinCoefficient()));
     assertEquals(0, new BigDecimal("0.5").compareTo(RatingConfig.topPercent()));
   }
