@@ -41,7 +41,7 @@ public class RatingExcelParserService {
       RatingColumn.LAST_NAME, RatingColumn.FIRST_NAME, RatingColumn.BIRTH_YEAR, RatingColumn.TEAM,
       RatingColumn.GROUP, RatingColumn.RANK);
   private static final List<RatingColumn> OPTIONAL_COLUMNS = List.of(RatingColumn.COMPETITION_RANK,
-      RatingColumn.SPORT_RANK);
+      RatingColumn.SPORT_RANK, RatingColumn.RAW_RANK);
   private static final int RANK_SCALE = 2;
   private static final int HEADER_ROW = 0;
   private static final int FIRST_DATA_ROW = 1;
@@ -163,7 +163,7 @@ public class RatingExcelParserService {
         rankOf(cellOf(row, columns, RatingColumn.RANK), location),
         competitionRankOf(row, columns, location),
         List.of(),
-        null,
+        optionalRankOf(row, columns, RatingColumn.RAW_RANK, location),
         null);
   }
 
@@ -187,10 +187,15 @@ public class RatingExcelParserService {
   }
 
   private static BigDecimal competitionRankOf(Row row, Map<RatingColumn, Integer> columns, String location) {
-    if (!columns.containsKey(RatingColumn.COMPETITION_RANK)) {
+    return optionalRankOf(row, columns, RatingColumn.COMPETITION_RANK, location);
+  }
+
+  private static BigDecimal optionalRankOf(Row row, Map<RatingColumn, Integer> columns, RatingColumn column,
+      String location) {
+    if (!columns.containsKey(column)) {
       return null;
     }
-    Cell cell = cellOf(row, columns, RatingColumn.COMPETITION_RANK);
+    Cell cell = cellOf(row, columns, column);
     if (textOf(cell).isEmpty()) {
       return null;
     }

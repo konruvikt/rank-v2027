@@ -17,15 +17,15 @@ class AgeGroupTest {
     assertEquals(0, new BigDecimal("10").compareTo(AgeGroup.AGE_80.defaultRank()));
   }
 
-  // Порог среднего балла разрядов: пик 65 на 21 году. Средний балл М21 в протоколах 2026: ЧиП РК (кейс 2) 51,5,
-  // ККК (кейс 1) 74,0. Порог 65 лежит между ними. Порог 35 лет — 40: средний балл ЧиП РК М35 (кейс 2) 24,6 ниже порога.
-  // Пороги убывают от 21 года к 10 и 80 годам.
+  // Ранг по умолчанию и порог среднего балла по энаму AgeGroup (README 4.3): пик порога 70 на группе 21, у М35 — 50.
+  // Средний балл М21 в протоколах 2026: ЧиП РК (кейс 2) 51,5, ККК (кейс 1) 74,0. Порог 70 лежит между ними.
+  // Порог 35 лет — 50: средний балл ЧиП РК М35 (кейс 2) 24,6 ниже порога. Пороги убывают от 21 года к 10 и 80 годам.
   @Test
   void sportRankAverageThresholdPeaksAtAge21AndDecreasesToEdges() {
-    assertEquals(65, AgeGroup.AGE_21.sportRankAverageThreshold());
-    assertEquals(40, AgeGroup.AGE_35.sportRankAverageThreshold());
-    assertEquals(5, AgeGroup.AGE_10.sportRankAverageThreshold());
-    assertEquals(8, AgeGroup.AGE_80.sportRankAverageThreshold());
+    assertEquals(70, AgeGroup.AGE_21.sportRankAverageThreshold());
+    assertEquals(50, AgeGroup.AGE_35.sportRankAverageThreshold());
+    assertEquals(4, AgeGroup.AGE_10.sportRankAverageThreshold());
+    assertEquals(5, AgeGroup.AGE_80.sportRankAverageThreshold());
     for (AgeGroup group : AgeGroup.values()) {
       assertTrue(group.sportRankAverageThreshold() <= AgeGroup.AGE_21.sportRankAverageThreshold(),
           "Порог " + group + " не должен превышать порог AGE_21");

@@ -5,17 +5,20 @@ import java.math.MathContext;
 import java.math.RoundingMode;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import ru.fsork.config.RatingConfig;
 import ru.fsork.dto.AgeGenderGroup;
 import ru.fsork.dto.GroupComparativeRank;
 import ru.fsork.dto.GroupResults;
 import ru.fsork.dto.ParticipantResult;
+import ru.fsork.dto.ParticipantStatus;
 import ru.fsork.dto.RankCalculationDetails;
 import ru.fsork.dto.RatingEntry;
 import ru.fsork.dto.RatingSheet;
 
 /**
  * Расчёт ранга соревнования участника Ri для участников, имеющих результат на старте.
+ * Если в группе стартовал один участник, Ri по формуле не считается (см. {@link #calculate}).
  */
 public class ParticipantRankCalculator {
 
@@ -34,9 +37,11 @@ public class ParticipantRankCalculator {
    * Ri считается только для участников с результатом (финишировавших); не стартовавшие и снятые Ri не получают.
    * t_сравнит — среднее время лучших участников группы, количество которых определяется по числу финишировавших.
    * N — число финишировавших; если финишировал один участник, принимается N = 2.
+   * Если в группе стартовал один участник (финишёр или снятый), Ri по формуле не считается:
+   * финишёр получает неприведённый ТР из предыдущего листа или ранг по умолчанию, если он новичок; снятый Ri не получает (см. {@link #singleStarterEntries}).
    *
    * @param groupResults результаты возрастной группы
-   * @param ratingSheet  лист текущего ранга с ТР участников (для расчёта Rсор)
+   * @param ratingSheet  лист текущего ранга с ТР участников (для расчёта Rсор и неприведённого ТР)
    * @param k                коэффициент типа старта: 0,15 при раздельном старте, 0,30 при общем
    * @param statusCoefficient коэффициент статуса соревнования (уровень старта, раздел 4.2 README)
    * @return ранги Ri участников с результатом, в порядке протокола; значение Ri хранится в поле currentRank
@@ -49,6 +54,9 @@ public class ParticipantRankCalculator {
     Objects.requireNonNull(statusCoefficient, "Коэффициент статуса соревнования не указан");
     if (k.signum() < 0 || k.compareTo(BigDecimal.ONE) > 0) {
       throw new IllegalArgumentException("Коэффициент типа старта должен быть от 0 до 1 включительно");
+    }
+    if (startedCount(groupResults) == 1) {
+      return singleStarterEntries(groupResults, ratingSheet);
     }
     List<ParticipantResult> finishers = finishersOf(groupResults);
     if (finishers.isEmpty()) {
@@ -88,6 +96,55 @@ public class ParticipantRankCalculator {
     return groupResults.participants().stream()
         .filter(ParticipantResult::hasResult)
         .toList();
+  }
+
+  /**
+   * Число стартовавших в группе: финишировавшие и снятые (не стартовавшие не считаются).
+   */
+  private static long startedCount(GroupResults groupResults) {
+    return groupResults.participants().stream()
+        .filter(participant -> participant.status() != ParticipantStatus.DID_NOT_START)
+        .count();
+  }
+
+  /**
+   * Единственный стартовавший участник группы: Ri по формуле не считается.
+   * Финишёр получает неприведённый ТР из предыдущего листа; новичок (его нет в листе) — ранг по умолчанию возрастной группы
+   * (README 4, пункт 3). Если в листе есть участник без неприведённого ТР, записи не создаётся.
+   * Снятый участник Ri не получает (в ранге Ri = 0).
+   */
+  private static List<RatingEntry> singleStarterEntries(GroupResults groupResults, RatingSheet ratingSheet) {
+    AgeGenderGroup group = groupResults.group();
+    return finishersOf(groupResults).stream()
+        .flatMap(participant -> singleStarterRankOf(participant, group, ratingSheet).stream()
+            .map(rank -> singleStarterEntry(participant, group, rank)))
+        .toList();
+  }
+
+  private static Optional<BigDecimal> singleStarterRankOf(ParticipantResult participant, AgeGenderGroup group,
+      RatingSheet ratingSheet) {
+    return ratingSheet.entries().stream()
+        .filter(entry -> entry.participantId().equals(participant.participantId()))
+        .findFirst()
+        .map(entry -> Optional.ofNullable(entry.rawCurrentRank()))
+        .orElseGet(() -> Optional.of(group.ageGroup().defaultRank()));
+  }
+
+  private static RatingEntry singleStarterEntry(ParticipantResult participant, AgeGenderGroup group,
+      BigDecimal rawRank) {
+    return new RatingEntry(
+        participant.participantId(),
+        participant.firstName(),
+        participant.lastName(),
+        participant.birthYear(),
+        participant.team(),
+        participant.sportRank(),
+        group,
+        rawRank.setScale(RANK_SCALE, RoundingMode.HALF_UP),
+        null,
+        List.of(),
+        null,
+        null);
   }
 
   /**

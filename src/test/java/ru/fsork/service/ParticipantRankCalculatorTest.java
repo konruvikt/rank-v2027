@@ -30,26 +30,110 @@ class ParticipantRankCalculatorTest {
 
   private final ParticipantRankCalculator calculator = new ParticipantRankCalculator();
 
-  // Один финишировавший: t_сравнит = его время, S = 1, Rсор из таблицы для 12 лет = 25 → Ri = 25.
+  // Один стартовавший финишёр: Rсор и формула Ri не применяются. Ri = неприведённый ТР p1 из листа предыдущего старта = 25,00.
+  // Нормированный ТР листа (80,00) в Ri не используется.
   @Test
-  void singleFinisherGetsComparativeRank() {
+  void singleFinisherKeepsUnadjustedPreviousRank() {
     GroupResults group = group(AgeGenderGroup.M12, List.of(finished("p1", 1, 600)));
+
+    List<RatingEntry> result = calculator.calculate(group, sheetWithRaw("p1", AgeGenderGroup.M12, "80", "25"),
+        SEPARATE_START_K, STATUS_COEFFICIENT);
+
+    assertEquals(1, result.size());
+    assertRank(new BigDecimal("25.00"), result.get(0));
+    assertNull(result.get(0).calculationDetails());
+  }
+
+  // Коэффициент статуса не применяется к Ri одиночного финишёра: Ri = неприведённый ТР = 100,00, а не 100 × 0,70 = 70,00.
+  @Test
+  void singleFinisherIgnoresStatusCoefficient() {
+    GroupResults group = group(AgeGenderGroup.M18, List.of(finished("p1", 1, 600)));
+
+    List<RatingEntry> result = calculator.calculate(group, sheetWithRaw("p1", AgeGenderGroup.M18, "100", "100"),
+        SEPARATE_START_K, new BigDecimal("0.70"));
+
+    assertRank(new BigDecimal("100.00"), result.get(0));
+  }
+
+  // Финишёр с не стартовавшим: стартовавший один, поэтому Ri = неприведённый ТР = 42,00 (Rсор не считается).
+  @Test
+  void singleFinisherWithDidNotStartKeepsUnadjustedPreviousRank() {
+    GroupResults group = group(AgeGenderGroup.M18, List.of(finished("p1", 1, 600),
+        new ParticipantResult("dns", "Имя", "Фамилия", 2000, "Лидер", ParticipantStatus.DID_NOT_START, null, null)));
+
+    List<RatingEntry> result = calculator.calculate(group, sheetWithRaw("p1", AgeGenderGroup.M18, "60", "42"),
+        SEPARATE_START_K, STATUS_COEFFICIENT);
+
+    assertEquals(1, result.size());
+    assertRank(new BigDecimal("42.00"), result.get(0));
+  }
+
+  // Единственный стартовавший снятый (DNF): Ri не рассчитывается, записи в результате нет (в листе за старт Ri = 0).
+  @Test
+  void singleDnfGetsNoCompetitionRank() {
+    GroupResults group = group(AgeGenderGroup.M18, List.of(dnf("p1")));
+
+    List<RatingEntry> result = calculator.calculate(group, sheetWithRaw("p1", AgeGenderGroup.M18, "100", "100"),
+        SEPARATE_START_K, STATUS_COEFFICIENT);
+
+    assertEquals(List.of(), result);
+  }
+
+  // Единственный финишёр без ранга в листе (новичок): Ri = ранг по умолчанию группы М18 = 65,00 (README 4, пункт 3:
+  // средний ТР посчитать нельзя). Коэффициент статуса на него не действует, Rсор и формула не применяются.
+  @Test
+  void singleNewcomerGetsDefaultRankOfGroup() {
+    GroupResults group = group(AgeGenderGroup.M18, List.of(finished("p1", 1, 600)));
 
     List<RatingEntry> result = calculator.calculate(group, sheet(), SEPARATE_START_K, STATUS_COEFFICIENT);
 
     assertEquals(1, result.size());
-    assertRank(new BigDecimal("25.00"), result.get(0));
+    assertRank(new BigDecimal("65.00"), result.get(0));
+  }
+
+  // Единственный стартовавший финишёр группы Ж16 без ранга в листе: ранг по умолчанию Ж16 = 55,00 (таблица 4.3).
+  @Test
+  void singleNewcomerInWomenGroupGetsDefaultRankOfGroup() {
+    GroupResults group = group(AgeGenderGroup.W16, List.of(finished("p1", 1, 600)));
+
+    List<RatingEntry> result = calculator.calculate(group, sheet(), SEPARATE_START_K, STATUS_COEFFICIENT);
+
+    assertRank(new BigDecimal("55.00"), result.get(0));
+  }
+
+  // Единственный финишёр, который есть в листе, но без неприведённого ТР: Ri не записывается.
+  @Test
+  void singleFinisherWithoutRawRankInSheetGetsNoEntry() {
+    GroupResults group = group(AgeGenderGroup.M18, List.of(finished("p1", 1, 600)));
+
+    List<RatingEntry> result = calculator.calculate(group, sheetWithRaw("p1", AgeGenderGroup.M18, "80", null),
+        SEPARATE_START_K, STATUS_COEFFICIENT);
+
+    assertEquals(List.of(), result);
+  }
+
+  // Финишёр и снятый: стартовало двое, это не одиночный случай. N = 2 (снятый не считается, финишёр один → N принимается 2).
+  // Rсор из таблицы для 18 лет = 65, t_сравнит = 600 с, S = 1 → Ri = 1 × 65 × 1 = 65,00.
+  @Test
+  void finisherWithDnfIsNotSingleAndUsesFormula() {
+    GroupResults group = group(AgeGenderGroup.M18, List.of(finished("p1", 1, 600), dnf("p2")));
+
+    List<RatingEntry> result = calculator.calculate(group, sheet(), SEPARATE_START_K, STATUS_COEFFICIENT);
+
+    assertEquals(1, result.size());
+    assertRank(new BigDecimal("65.00"), result.get(0));
   }
 
   // В записи Ri переносятся год рождения, команда и разряд финишировавшего из протокола: 2010, «Лидер», КМС.
-  // Ri здесь тот же, что выше: один финишёр, Rсор для 12 лет = 25.
+  // Ri здесь тот же, что выше: один финишёр, неприведённый ТР из листа = 25,00.
   @Test
   void ratingEntryKeepsBirthYearTeamAndSportRankOfFinisher() {
     ParticipantResult finisher = new ParticipantResult("p1", "Имя", "Фамилия", 2010, "Лидер", SportRank.KMS,
         ParticipantStatus.FINISHED, 1, Duration.ofSeconds(600));
     GroupResults group = group(AgeGenderGroup.M12, List.of(finisher));
 
-    RatingEntry entry = calculator.calculate(group, sheet(), SEPARATE_START_K, STATUS_COEFFICIENT).get(0);
+    RatingEntry entry = calculator.calculate(group, sheetWithRaw("p1", AgeGenderGroup.M12, "25", "25"),
+        SEPARATE_START_K, STATUS_COEFFICIENT).get(0);
 
     assertEquals(Integer.valueOf(2010), entry.birthYear());
     assertEquals("Лидер", entry.team());
@@ -111,30 +195,28 @@ class ParticipantRankCalculatorTest {
     assertRank(new BigDecimal("50.23"), find(result, "p2"));
   }
 
-  // Rсор считается через CompetitionRankCalculator по ТР: один участник с ТР 42 → Rсор = 42 × 1,00 = 42,00.
-  // Группа M10 (ранг из таблицы 10) — расчёт выше минимума, поэтому минимум не вмешивается.
+  // Rсор считается через CompetitionRankCalculator по ТР: участник p1 с ТР 42 → Rсор = 42 × 1,00 = 42,00.
+  // Группа M10 (ранг из таблицы 10) — расчёт выше минимума. Два финишёра: лучших ⌊0,34 × 2⌋ → 1 (минимум), p1 — лидер, Ri = 42,00.
   @Test
   void comparativeRankIsTakenFromCompetitionRankCalculator() {
-    GroupResults group = group(AgeGenderGroup.M10, List.of(finished("p1", 1, 600)));
-    RatingSheet sheet = new RatingSheet(RatingSeries.FOREST, Gender.MALE, List.of(
-        new RatingEntry("p1", "Имя", "Фамилия", 2000, "Лидер", AgeGenderGroup.M10, new BigDecimal("42"))));
+    GroupResults group = group(AgeGenderGroup.M10, List.of(finished("p1", 1, 600), finished("p2", 2, 660)));
+    RatingSheet sheet = sheetWithRaw("p1", AgeGenderGroup.M10, "42", "42");
 
     List<RatingEntry> result = calculator.calculate(group, sheet, SEPARATE_START_K, STATUS_COEFFICIENT);
 
-    assertRank(new BigDecimal("42.00"), result.get(0));
+    assertRank(new BigDecimal("42.00"), find(result, "p1"));
   }
 
-  // Коэффициент статуса 0,70 доходит до Ri: один финишёр с ТР 100,
-  // t_сравнит / t = 1, S = 1 → третий множитель 1, Ri = Rсор = 100 × 0,70 = 70,00.
+  // Коэффициент статуса 0,70 доходит до Ri: два финишёра, ТР лидера p1 = 100 → Rсор = 100 × 0,70 = 70,00;
+  // t_сравнит / t = 1, S = 1 → третий множитель 1, Ri = 70,00.
   @Test
-  void statusCoefficientOfLevelReducesRankOfSingleFinisher() {
-    GroupResults group = group(AgeGenderGroup.M18, List.of(finished("p1", 1, 600)));
-    RatingSheet sheet = new RatingSheet(RatingSeries.FOREST, Gender.MALE, List.of(
-        new RatingEntry("p1", "Имя", "Фамилия", 2000, "Лидер", AgeGenderGroup.M18, new BigDecimal("100"))));
+  void statusCoefficientOfLevelReducesRankOfCompetitionRank() {
+    GroupResults group = group(AgeGenderGroup.M18, List.of(finished("p1", 1, 600), finished("p2", 2, 660)));
+    RatingSheet sheet = sheetWithRaw("p1", AgeGenderGroup.M18, "100", "100");
 
     List<RatingEntry> result = calculator.calculate(group, sheet, SEPARATE_START_K, new BigDecimal("0.70"));
 
-    assertRank(new BigDecimal("70.00"), result.get(0));
+    assertRank(new BigDecimal("70.00"), find(result, "p1"));
   }
 
   // Два финишёра, Rсор из таблицы (лист пуст): t_сравнит = 600 с (1 лучший), Rсор = 65,00.
@@ -290,6 +372,17 @@ class ParticipantRankCalculatorTest {
 
   private static RatingSheet sheet() {
     return new RatingSheet(RatingSeries.FOREST, Gender.MALE, List.of());
+  }
+
+  private static RatingSheet sheetWithRaw(String participantId, AgeGenderGroup group, String currentRank,
+      String rawRank) {
+    return new RatingSheet(RatingSeries.FOREST, Gender.MALE, List.of(
+        new RatingEntry(participantId, "Имя", "Фамилия", 2000, "Лидер", group, new BigDecimal(currentRank), null,
+            List.of(), rawRank == null ? null : new BigDecimal(rawRank), null)));
+  }
+
+  private static ParticipantResult dnf(String id) {
+    return new ParticipantResult(id, "Имя", "Фамилия", 2000, "Лидер", ParticipantStatus.DNF, null, null);
   }
 
   private static ParticipantResult finished(String id, int place, int seconds) {

@@ -31,11 +31,13 @@ class RatingCalculationServiceTest {
   private static final String PREVIOUS_YEAR_START = "20250928_Осенний_старт";
   private static final String FIRST_RATING_FILE = "20260502_ранг.xlsx";
   private static final String PREVIOUS_YEAR_RATING_FILE = "20250928_ранг.xlsx";
-  private static final int FINISHERS_IN_PROTOCOL = 5;
+  private static final int RATED_PARTICIPANTS = 5;
 
   // Синтетический протокол (вымышленные фамилии): Ж10 — Алексеева 1 место и Белова 2 место финишировали, Смирнова н/с;
   // Ж16 — Куликова финишировала; М12 — Васильев финишировал, Громов снят; М21 — Жуков финишировал.
-  // Финишировали пятеро: 3 женщины (Алексеева, Белова, Куликова) и 2 мужчины (Васильев, Жуков).
+  // Ж16 и М21 — одиночные финишёры без предыдущего ранга: их Ri = ранг по умолчанию группы (Ж16 → 55, М21 → 85).
+  // В ранг попадают пять участников: Алексеева, Белова (Ж10), Куликова (Ж16), Васильев (М12, стартовало двое — Ri по формуле)
+  // и Жуков (М21).
   private static final String SYNTHETIC_TEXT = """
       Онежская весна 2026 - Кросс - классика (0830021811Я) -
       02.05.2026
@@ -66,9 +68,9 @@ class RatingCalculationServiceTest {
   private final RatingCalculationService service = new RatingCalculationService(
       new ProtocolParserService(filePath -> SYNTHETIC_TEXT));
 
-  // Первый старт сезона: предыдущего ранга нет, поэтому каждый финишёр имеет один старт в окне с коэффициентом 1.0,
-  // и сырой ТР = Ri × 1.0 × (1 лучший старт из 1) = Ri. Затем ТР нормируется: лидер получает 100,
-  // остальные — Ri × 100 / Ri_лидера. Ri финишёров ненулевой, id пяти участников уникальны,
+  // Первый старт сезона: предыдущего ранга нет, поэтому каждый участник группы с двумя и более стартовавшими имеет один старт
+  // в окне с коэффициентом 1.0, и сырой ТР = Ri × 1.0 × (1 лучший старт из 1) = Ri. Затем ТР нормируется: лидер получает 100,
+  // остальные — Ri × 100 / Ri_лидера. Ri участников ненулевой, id участников уникальны,
   // файл называется по дате папки старта.
   @Test
   void firstStartWritesRatingFileNamedByEventDateWithUniqueIds() throws IOException {
@@ -79,8 +81,8 @@ class RatingCalculationServiceTest {
     assertEquals(eventFolder.resolve(FIRST_RATING_FILE), file);
     RatingSheets rating = excelParser.parse(file, RatingSeries.FOREST);
     List<RatingEntry> entries = rating.entries();
-    assertEquals(FINISHERS_IN_PROTOCOL, entries.size());
-    assertEquals(FINISHERS_IN_PROTOCOL, idsOf(rating).size(), "Id участников в ранге должны быть уникальны");
+    assertEquals(RATED_PARTICIPANTS, entries.size());
+    assertEquals(RATED_PARTICIPANTS, idsOf(rating).size(), "Id участников в ранге должны быть уникальны");
     entries.forEach(entry -> {
       assertNotNull(entry.competitionRank(), "Ri должен быть записан в файл: " + entry.lastName());
       assertTrue(entry.competitionRank().signum() > 0, "Ri финишёра должен быть положительным: " + entry.lastName());
