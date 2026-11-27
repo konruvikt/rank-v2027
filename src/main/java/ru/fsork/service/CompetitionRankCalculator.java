@@ -150,8 +150,7 @@ public class CompetitionRankCalculator {
    * числом участников, не превышающим N. Для одного участника, которому строки таблицы не подходят, берётся 1.
    */
   private int topCount(int competitorsCount) {
-    Map.Entry<Integer, Integer> rule = topCountByParticipants.floorEntry(competitorsCount);
-    return rule == null ? 1 : rule.getValue();
+    return TopCountRule.topCount(topCountByParticipants, competitorsCount);
   }
 
   private static BigDecimal averageOf(List<BigDecimal> values) {

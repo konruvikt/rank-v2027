@@ -37,8 +37,8 @@ public final class RatingParametersDescriber {
         new RatingParameter("Ранг соревнования участника (Ri)",
             "Ri = (t_сравнит / t_участника) × Rсор × (1 − k × ((S − 1) / (N − 1)))"),
         new RatingParameter("max(t_сравнит / t_участника)", plain(RatingConfig.timeRatioMax())),
-        new RatingParameter("Доля лучших для t_сравнит", plain(RatingConfig.comparativeTimeBestShare())
-            + " (максимум " + RatingConfig.comparativeTimeMaxTopCount() + ")"),
+        new RatingParameter("Лучших финишировавших для t_сравнит",
+            topCountTable(RatingConfig.comparativeTimeTopCountByParticipants())),
         new RatingParameter("Формула ранга соревнования (Rсор)",
             "max(средний ТР лучших участников группы; ранг возрастной группы из таблицы) × коэффициент статуса"),
         new RatingParameter("Лучших участников для Rсор",

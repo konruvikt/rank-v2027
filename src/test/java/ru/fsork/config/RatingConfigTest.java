@@ -17,10 +17,11 @@ class RatingConfigTest {
     assertEquals(0, new BigDecimal("0.5").compareTo(RatingConfig.topPercent()));
   }
 
-  // Доля лучших для t_сравнит из rating.comparative-time: 0.5 (1/2) участников группы.
+  // Таблица количества лучших для t_сравнит из rating.comparative-time.top-count-by-participants: от 2 участников — 2 (оба),
+  // от 3 — 3, от 5 — 4, от 7 — 5 (диапазоны: 2; 3–4; 5–6; 7 и больше).
   @Test
-  void comparativeTimeBestShareIsReadFromConfig() {
-    assertEquals(0, new BigDecimal("0.5").compareTo(RatingConfig.comparativeTimeBestShare()));
+  void comparativeTimeTopCountTableIsReadFromConfig() {
+    assertEquals(Map.of(2, 2, 3, 3, 5, 4, 7, 5), RatingConfig.comparativeTimeTopCountByParticipants());
   }
 
   // Таблица количества лучших для Rсор из rating.competition-rank.top-count-by-participants: от 2 участников — 2 лучших,
@@ -28,11 +29,5 @@ class RatingConfigTest {
   @Test
   void competitionRankTopCountTableIsReadFromConfig() {
     assertEquals(Map.of(2, 2, 4, 3, 6, 4, 8, 5), RatingConfig.competitionRankTopCountByParticipants());
-  }
-
-  // Максимальное число лучших участников для t_сравнит из rating.comparative-time.max-top-count: 8 (даже если доля дала бы больше).
-  @Test
-  void comparativeTimeMaxTopCountIsReadFromConfig() {
-    assertEquals(8, RatingConfig.comparativeTimeMaxTopCount());
   }
 }

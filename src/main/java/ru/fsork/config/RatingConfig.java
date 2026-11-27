@@ -50,30 +50,14 @@ public final class RatingConfig {
   }
 
   /**
-   * Доля лучших участников группы для t_сравнит из секции rating.comparative-time.best-share.
+   * Количество лучших финишировавших для t_сравнит из секции rating.comparative-time.top-count-by-participants.
+   * Ключ — минимальное число участников, значение — количество лучших.
    *
-   * @return число больше 0 и не больше 1, например 0.67 (≈ 2/3)
+   * @return отсортированная таблица не пустая, все числа не меньше 1, например {2=2, 3=3, 5=5, 7=4, 9=5}
    */
-  public static BigDecimal comparativeTimeBestShare() {
-    return fractionOf("comparative-time.best-share", "Доля лучших для t_сравнит");
-  }
-
-  /**
-   * Максимальное число лучших участников для t_сравнит из секции rating.comparative-time.max-top-count.
-   *
-   * @return целое число не меньше 1, например 5
-   */
-  public static int comparativeTimeMaxTopCount() {
-    int count = parseInt(requiredValue("comparative-time.max-top-count", "Максимум лучших для t_сравнит"),
-        "Максимум лучших для t_сравнит");
-    if (count < 1) {
-      throw new IllegalStateException(
-          "Максимум лучших для t_сравнит в файле " + CONFIG_FILE + " должен быть не меньше 1");
-    }
-    return count;
-  }
-
-  /**
+  public static NavigableMap<Integer, Integer> comparativeTimeTopCountByParticipants() {
+    return topCountTable("comparative-time.top-count-by-participants", "Количество лучших для t_сравнит");
+  }  /**
    * Максимум первого множителя t_сравнит / t_участника из секции rating.time-ratio.max.
    *
    * @return число не меньше 1, например 1.1
@@ -94,8 +78,11 @@ public final class RatingConfig {
    * @return отсортированная таблица не пустая, все числа не меньше 1, например {2=2, 4=3, 6=4, 8=5}
    */
   public static NavigableMap<Integer, Integer> competitionRankTopCountByParticipants() {
-    String title = "Количество лучших для Rсор";
-    Object value = requiredValue("competition-rank.top-count-by-participants", title);
+    return topCountTable("competition-rank.top-count-by-participants", "Количество лучших для Rсор");
+  }
+
+  private static NavigableMap<Integer, Integer> topCountTable(String key, String title) {
+    Object value = requiredValue(key, title);
     if (!(value instanceof Map<?, ?> table) || table.isEmpty()) {
       throw new IllegalStateException("В файле " + CONFIG_FILE + " " + title
           + " должно быть таблицей «число участников: количество лучших»");

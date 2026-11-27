@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
 import java.util.List;
+import java.util.NavigableMap;
 import java.util.Objects;
 import java.util.Optional;
 import ru.fsork.config.RatingConfig;
@@ -24,9 +25,7 @@ public class ParticipantRankCalculator {
 
   private static final int RANK_SCALE = 2;
 
-  private final BigDecimal comparativeTimeBestShare = RatingConfig.comparativeTimeBestShare();
-
-  private final int comparativeTimeMaxTopCount = RatingConfig.comparativeTimeMaxTopCount();
+  private final NavigableMap<Integer, Integer> comparativeTimeTopCountByParticipants = RatingConfig.comparativeTimeTopCountByParticipants();
 
   private final BigDecimal timeRatioMax = RatingConfig.timeRatioMax();
 
@@ -161,10 +160,11 @@ public class ParticipantRankCalculator {
     return sum.divide(BigDecimal.valueOf(bestCount), MathContext.DECIMAL64);
   }
 
+  /**
+   * Количество лучших финишировавших для t_сравнит по таблице rating.comparative-time.top-count-by-participants.
+   */
   private int bestCount(int finishersCount) {
-    int byShare = BigDecimal.valueOf(finishersCount).multiply(comparativeTimeBestShare)
-        .setScale(0, RoundingMode.DOWN).intValue();
-    return Math.min(comparativeTimeMaxTopCount, Math.max(1, byShare));
+    return TopCountRule.topCount(comparativeTimeTopCountByParticipants, finishersCount);
   }
 
   /**
