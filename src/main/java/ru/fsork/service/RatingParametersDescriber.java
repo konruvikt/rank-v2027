@@ -2,6 +2,8 @@ package ru.fsork.service;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.NavigableMap;
+import java.util.stream.Collectors;
 import ru.fsork.config.RatingConfig;
 import ru.fsork.dto.CompetitionLevel;
 import ru.fsork.dto.RatingParameter;
@@ -39,13 +41,19 @@ public final class RatingParametersDescriber {
             + " (максимум " + RatingConfig.comparativeTimeMaxTopCount() + ")"),
         new RatingParameter("Формула ранга соревнования (Rсор)",
             "max(средний ТР лучших участников группы; ранг возрастной группы из таблицы) × коэффициент статуса"),
-        new RatingParameter("Доля лучших для Rсор (max)",
-            plain(RatingConfig.competitionRankTopShare()) + " (максимум " + RatingConfig.competitionRankMaxTopCount() + ")"),
+        new RatingParameter("Лучших участников для Rсор",
+            topCountTable(RatingConfig.competitionRankTopCountByParticipants())),
         new RatingParameter("Коэффициент статуса соревнования", plain(level.statusCoefficient())),
         new RatingParameter("Коэффициент типа старта k", plain(startType.coefficient())),
 
       new RatingParameter("S", "место участника"),
       new RatingParameter("N", "общее количество участников группы (без снятых и не стартовавших)"));
+  }
+
+  private static String topCountTable(NavigableMap<Integer, Integer> table) {
+    return table.entrySet().stream()
+        .map(row -> "от " + row.getKey() + " участников — " + row.getValue())
+        .collect(Collectors.joining("; "));
   }
 
   private static String plain(BigDecimal value) {

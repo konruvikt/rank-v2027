@@ -3,6 +3,7 @@ package ru.fsork.config;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.math.BigDecimal;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class RatingConfigTest {
@@ -16,17 +17,17 @@ class RatingConfigTest {
     assertEquals(0, new BigDecimal("0.5").compareTo(RatingConfig.topPercent()));
   }
 
-  // Доли из rating.comparative-time и rating.competition-rank: 0.5 (1/2) и 0.34 (≈ 1/3) участников группы. и rating.competition-rank: 0.5 (1/2) и 0.34 (≈ 1/3) участников группы.
+  // Доля лучших для t_сравнит из rating.comparative-time: 0.5 (1/2) участников группы.
   @Test
-  void comparativeTimeAndCompetitionRankShareAreReadFromConfig() {
+  void comparativeTimeBestShareIsReadFromConfig() {
     assertEquals(0, new BigDecimal("0.5").compareTo(RatingConfig.comparativeTimeBestShare()));
-    assertEquals(0, new BigDecimal("0.34").compareTo(RatingConfig.competitionRankTopShare()));
   }
 
-  // Максимальное число лучших участников для Rсор из rating.competition-rank.max-top-count: 5 (даже если доля дала бы больше).
+  // Таблица количества лучших для Rсор из rating.competition-rank.top-count-by-participants: от 2 участников — 2 лучших,
+  // от 4 — 3, от 6 — 4, от 8 — 5.
   @Test
-  void competitionRankMaxTopCountIsReadFromConfig() {
-    assertEquals(5, RatingConfig.competitionRankMaxTopCount());
+  void competitionRankTopCountTableIsReadFromConfig() {
+    assertEquals(Map.of(2, 2, 4, 3, 6, 4, 8, 5), RatingConfig.competitionRankTopCountByParticipants());
   }
 
   // Максимальное число лучших участников для t_сравнит из rating.comparative-time.max-top-count: 8 (даже если доля дала бы больше).

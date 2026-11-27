@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
 import java.util.Map;
+import java.util.NavigableMap;
+import java.util.TreeMap;
 import org.yaml.snakeyaml.Yaml;
 
 /**
@@ -86,26 +88,29 @@ public final class RatingConfig {
   }
 
   /**
-   * Доля участников группы для Rсор из секции rating.competition-rank.top-share.
+   * Количество лучших участников для Rсор в зависимости от числа участников группы из секции
+   * rating.competition-rank.top-count-by-participants. Ключ — минимальное число участников, значение — количество лучших.
    *
-   * @return число больше 0 и не больше 1, например 0.34 (≈ 1/3)
+   * @return отсортированная таблица не пустая, все числа не меньше 1, например {2=2, 4=3, 6=4, 8=5}
    */
-  public static BigDecimal competitionRankTopShare() {
-    return fractionOf("competition-rank.top-share", "Доля лучших для Rсор");
-  }
-
-  /**
-   * Максимальное число лучших участников для Rсор из секции rating.competition-rank.max-top-count.
-   *
-   * @return целое число не меньше 1, например 5
-   */
-  public static int competitionRankMaxTopCount() {
-    int count = parseInt(requiredValue("competition-rank.max-top-count", "Максимум лучших для Rсор"),
-        "Максимум лучших для Rсор");
-    if (count < 1) {
-      throw new IllegalStateException("Максимум лучших для Rсор в файле " + CONFIG_FILE + " должен быть не меньше 1");
+  public static NavigableMap<Integer, Integer> competitionRankTopCountByParticipants() {
+    String title = "Количество лучших для Rсор";
+    Object value = requiredValue("competition-rank.top-count-by-participants", title);
+    if (!(value instanceof Map<?, ?> table) || table.isEmpty()) {
+      throw new IllegalStateException("В файле " + CONFIG_FILE + " " + title
+          + " должно быть таблицей «число участников: количество лучших»");
     }
-    return count;
+    NavigableMap<Integer, Integer> result = new TreeMap<>();
+    for (Map.Entry<?, ?> row : table.entrySet()) {
+      int participants = parseInt(row.getKey(), title);
+      int topCount = parseInt(row.getValue(), title);
+      if (participants < 1 || topCount < 1) {
+        throw new IllegalStateException(
+            title + " в файле " + CONFIG_FILE + " должно содержать только числа не меньше 1");
+      }
+      result.put(participants, topCount);
+    }
+    return result;
   }
 
   private static BigDecimal fractionOf(String key, String title) {

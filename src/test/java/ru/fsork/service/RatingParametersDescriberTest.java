@@ -26,7 +26,7 @@ class RatingParametersDescriberTest {
         "max(t_сравнит / t_участника)",
         "Доля лучших для t_сравнит",
         "Формула ранга соревнования (Rсор)",
-        "Доля лучших для Rсор (max)",
+        "Лучших участников для Rсор",
         "Коэффициент статуса соревнования",
         "Коэффициент типа старта k",
         "S",
@@ -35,7 +35,7 @@ class RatingParametersDescriberTest {
   }
 
   // Уровень 0.85, раздельный старт (k = 0.15), окно 10 стартов, в окне 3 старта: в зачёт идут ⌈0,5 × 3⌉ = 2 старта.
-  // Доля лучших для Rсор 0.34 с максимумом 5 участников указывается в скобках.
+  // Количество лучших для Rсор по числу участников указывается строкой «от 2 участников — 2; ...».
   @Test
   void valuesMatchLevelStartTypeAndConfig() {
     Map<String, String> values = valuesOf(CompetitionLevel.PRIMARY_SPORT_SCHOOL, StartType.SEPARATE, 3);
@@ -44,7 +44,8 @@ class RatingParametersDescriberTest {
     assertEquals("2", values.get("Количество стартов-в-зачёт"));
     assertEquals("1.1", values.get("max(t_сравнит / t_участника)"));
     assertEquals("0.5 (максимум 8)", values.get("Доля лучших для t_сравнит"));
-    assertEquals("0.34 (максимум 5)", values.get("Доля лучших для Rсор (max)"));
+    assertEquals("от 2 участников — 2; от 4 участников — 3; от 6 участников — 4; от 8 участников — 5",
+        values.get("Лучших участников для Rсор"));
     assertEquals("0.85", values.get("Коэффициент статуса соревнования"));
     assertEquals("0.15", values.get("Коэффициент типа старта k"));
   }

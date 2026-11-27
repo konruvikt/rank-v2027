@@ -292,7 +292,7 @@ class ParticipantRankCalculatorTest {
     assertEquals(0, new BigDecimal("0.85").compareTo(find(result, "p3").calculationDetails().placeMultiplier()));
   }
 
-  // Три участника с ТР 90, 60, 30: Rсор = 90 × 1,00 = 90,00 (лучших ⌊0,34 × 3⌋ = 1, средний ТР = 90).
+  // Три участника с ТР 90, 60, 30: Rсор = (90 + 60) / 2 = 75,00 (3 участника → 2 лучших по ТР, среднее 75).
   @Test
   void detailsExposeComparativeRankWhenItIsCalculatedFromCurrentRanks() {
     GroupResults group = group(AgeGenderGroup.M18, List.of(finished("p1", 1, 600), finished("p2", 2, 660),
@@ -305,7 +305,7 @@ class ParticipantRankCalculatorTest {
     RankCalculationDetails details = find(calculator.calculate(group, sheet, SEPARATE_START_K, STATUS_COEFFICIENT),
         "p1").calculationDetails();
 
-    assertEquals(0, new BigDecimal("90.00").compareTo(details.comparativeRank()));
+    assertEquals(0, new BigDecimal("75.00").compareTo(details.comparativeRank()));
   }
 
   // M21, один ТР лидера 100,5, статус 0,85 → Rсор = 100,5 × 0,85 = 85,425 (без округления до сотых).

@@ -27,20 +27,21 @@ class CompetitionRankCalculatorTest {
 
   private final CompetitionRankCalculator calculator = new CompetitionRankCalculator();
 
-  // Группа из 5 участников: ⌊5/3⌋ = 1 лучший ТР (50), Rсор = 50 × 1,00 = 50,00. Ранг возрастной группы M10 = 10, расчёт выше.
+  // Группа из 5 участников (4–5 → 3 лучших): ТР 50, 40, 30, 20, 10; лучшие три 50, 40, 30, среднее 40.
+  // Rсор = 40 × 1,00 = 40,00. Ранг возрастной группы M10 = 10, расчёт выше.
   @Test
-  void groupOfFiveUsesOneBestCurrentRankAndAppliesStatusCoefficient() {
+  void groupOfFiveUsesThreeBestCurrentRanksAndAppliesStatusCoefficient() {
     GroupResults group = group(AgeGenderGroup.M10, finishedList(5));
     RatingSheet sheet = sheet(ranks(50, 40, 30, 20, 10));
 
     GroupComparativeRank result = calculator.calculate(group, sheet, STATUS_COEFFICIENT);
 
     assertEquals(AgeGenderGroup.M10, result.group());
-    assertEquals(new BigDecimal("50.00"), result.comparativeRank());
+    assertEquals(new BigDecimal("40.00"), result.comparativeRank());
   }
 
-  // Слабая группа M18 без разрядов: ⌊6/3⌋ = 2 лучших ТР (10, 10), среднее 10. Средний балл разрядов 0 < порога 52,
-  // поэтому остаётся расчётное среднее: Rсор = 10 × 1,00 = 10,00 (ранг по умолчанию 65 не применяется).
+  // Слабая группа M18 без разрядов: 6 участников (6–7 → 4 лучших), четыре лучших ТР 10, среднее 10. Средний балл разрядов
+  // 0 < порога 52, поэтому остаётся расчётное среднее: Rсор = 10 × 1,00 = 10,00 (ранг по умолчанию 65 не применяется).
   @Test
   void belowDefaultWithoutSportTitlesKeepsCalculatedAverage() {
     GroupResults group = group(AgeGenderGroup.M18, finishedList(6));
@@ -51,8 +52,8 @@ class CompetitionRankCalculatorTest {
     assertEquals(new BigDecimal("10.00"), result.comparativeRank());
   }
 
-  // М18, N = 9 → ⌊9 × 0,34⌋ = 3 лучших по ТР, среднее 10 < 65. Средний балл разрядов: 5 ЗМС (5 × 100 = 500) / 9 = 55,56 ≥ 52
-  // → берётся ранг по умолчанию 65. Коэффициент уровня 0,85: Rсор = 65 × 0,85 = 55,25.
+  // М18, N = 9 (8 и больше → 5 лучших): пять лучших ТР по 10, среднее 10 < 65. Средний балл разрядов:
+  // 5 ЗМС (5 × 100 = 500) / 9 = 55,56 ≥ 52 → берётся ранг по умолчанию 65. Коэффициент уровня 0,85: Rсор = 65 × 0,85 = 55,25.
   @Test
   void statusCoefficientIsAppliedToDefaultRank() {
     GroupResults group = group(AgeGenderGroup.M18, finishedWithRanks(9, SportRank.ZMS, SportRank.ZMS, SportRank.ZMS,
@@ -64,30 +65,29 @@ class CompetitionRankCalculatorTest {
     assertEquals(new BigDecimal("55.25"), result.comparativeRank());
   }
 
-  // Сильная группа M18: ⌊6/3⌋ = 2 лучших ТР (100, 100), среднее 100 ≥ 65 → остаётся расчётное значение 100,00.
+  // Сильная группа M18: 6 участников → 4 лучших ТР (100, 100, 100, 100), среднее 100 ≥ 65 → остаётся расчётное значение 100,00.
   @Test
   void computedRankAboveDefaultIsKept() {
     GroupResults group = group(AgeGenderGroup.M18, finishedList(6));
-    RatingSheet sheet = sheet(ranks(100, 100, 10, 10, 10, 10));
+    RatingSheet sheet = sheet(ranks(100, 100, 100, 100, 10, 10));
 
     GroupComparativeRank result = calculator.calculate(group, sheet, STATUS_COEFFICIENT);
 
     assertEquals(new BigDecimal("100.00"), result.comparativeRank());
   }
 
-  // Группа из 9 участников: ⌊9/3⌋ = 3 лучших ТР (90, 80, 70), среднее 80; Rсор = 80 × 1,00 = 80,00.
+  // Группа из 9 участников (8 и больше → 5 лучших): ТР 90, 80, 70, 60, 50 → среднее 70; Rсор = 70 × 1,00 = 70,00.
   @Test
-  void groupOfNineUsesThreeBestCurrentRanks() {
+  void groupOfNineUsesFiveBestCurrentRanks() {
     GroupResults group = group(AgeGenderGroup.M18, finishedList(9));
     RatingSheet sheet = sheet(ranks(90, 80, 70, 60, 50, 40, 30, 20, 10));
 
     GroupComparativeRank result = calculator.calculate(group, sheet, STATUS_COEFFICIENT);
 
-    assertEquals(new BigDecimal("80.00"), result.comparativeRank());
+    assertEquals(new BigDecimal("70.00"), result.comparativeRank());
   }
 
-  // Группа из 30 участников: 0,34 × 30 = 10,2 → ⌊10,2⌋ = 10 лучших по доле, но не более 5 участников.
-  // В топ-5 входят пять ТР 100, среднее 100 ≥ 65 → Rсор = 100,00.
+  // Группа из 30 участников (8 и больше → 5 лучших): пять ТР 100 и 25 ТР 10. Среднее лучших пяти 100 ≥ 65 → Rсор = 100,00.
   // Если бы в расчёт попали десять лучших, среднее было бы (5 × 100 + 5 × 10) / 10 = 55 < 65, и результат был бы 65,00.
   @Test
   void largeGroupUsesAtMostFiveBestCurrentRanks() {
@@ -100,29 +100,30 @@ class CompetitionRankCalculatorTest {
     assertEquals(new BigDecimal("100.00"), result.comparativeRank());
   }
 
-  // Группа из 8 участников: ⌊8/3⌋ = 2 лучших ТР (80, 70), среднее 75; Rсор = 75 × 1,00 = 75,00.
+  // Группа из 8 участников (8 и больше → 5 лучших): ТР 80, 70, 60, 50, 40 → среднее 60; Rсор = 60 × 1,00 = 60,00.
+  // Ранг M18 по умолчанию 65 не применяется: средний балл разрядов 0 < 52.
   @Test
-  void groupOfEightUsesTwoBestCurrentRanks() {
+  void groupOfEightUsesFiveBestCurrentRanks() {
     GroupResults group = group(AgeGenderGroup.M18, finishedList(8));
     RatingSheet sheet = sheet(ranks(80, 70, 60, 50, 40, 30, 20, 10));
 
     GroupComparativeRank result = calculator.calculate(group, sheet, STATUS_COEFFICIENT);
 
-    assertEquals(new BigDecimal("75.00"), result.comparativeRank());
+    assertEquals(new BigDecimal("60.00"), result.comparativeRank());
   }
 
-  // Группа из 6 участников: ⌊6/3⌋ = 2 лучших ТР (60, 50), среднее 55; Rсор = 55 × 1,00 = 55,00. Ранг M10 = 10, расчёт выше.
+  // Группа из 6 участников (6–7 → 4 лучших): ТР 60, 50, 40, 30 → среднее 45; Rсор = 45 × 1,00 = 45,00. Ранг M10 = 10, расчёт выше.
   @Test
-  void groupOfSixUsesTwoBestCurrentRanks() {
+  void groupOfSixUsesFourBestCurrentRanks() {
     GroupResults group = group(AgeGenderGroup.M10, finishedList(6));
     RatingSheet sheet = sheet(ranks(60, 50, 40, 30, 20, 10));
 
     GroupComparativeRank result = calculator.calculate(group, sheet, STATUS_COEFFICIENT);
 
-    assertEquals(new BigDecimal("55.00"), result.comparativeRank());
+    assertEquals(new BigDecimal("45.00"), result.comparativeRank());
   }
 
-  // Снятый участник (ТР 100) учитывается в N = 6 и входит в топ-2: среднее (100+50)/2 = 75; Rсор = 75 × 1,00 = 75,00.
+  // Снятый участник (ТР 100) учитывается в N = 6 (4 лучших) и входит в топ-4: среднее (100+50+40+30)/4 = 55; Rсор = 55,00.
   @Test
   void disqualifiedParticipantCountsAndCanBeInTop() {
     List<ParticipantResult> participants = new ArrayList<>(finishedList(6));
@@ -132,11 +133,11 @@ class CompetitionRankCalculatorTest {
 
     GroupComparativeRank result = calculator.calculate(group, sheet, STATUS_COEFFICIENT);
 
-    assertEquals(new BigDecimal("75.00"), result.comparativeRank());
+    assertEquals(new BigDecimal("55.00"), result.comparativeRank());
   }
 
-  // Не стартовавший (ТР 1000, ЗМС) не учитывается: N = 6, топ-2 из ТР 60..10, среднее (60+50)/2 = 55; Rсор = 55 × 1,00 = 55,00.
-  // Если бы он учитывался, N = 7, топ-2, среднее (1000+60)/2 = 530 — итог был бы не 55,00.
+  // Не стартовавший (ТР 1000, ЗМС) не учитывается: N = 6 → 4 лучших из ТР 60, 50, 40, 30, среднее 45; Rсор = 45,00.
+  // Если бы он учитывался, N = 7 → 4 лучших: (1000 + 60 + 50 + 40) / 4 = 287,50 — итог был бы не 45,00.
   @Test
   void didNotStartParticipantIsExcludedFromCountAndRanking() {
     List<ParticipantResult> participants = new ArrayList<>(finishedList(6));
@@ -149,11 +150,11 @@ class CompetitionRankCalculatorTest {
     GroupComparativeRank result = calculator.calculate(group, new RatingSheet(RatingSeries.FOREST, Gender.MALE, entries),
         STATUS_COEFFICIENT);
 
-    assertEquals(new BigDecimal("55.00"), result.comparativeRank());
+    assertEquals(new BigDecimal("45.00"), result.comparativeRank());
   }
 
-  // Не стартовавший ЗМС не учитывается в среднем разряде. M35, финишировавших 8: МС, МС, КМС, 1 = 80 + 80 + 65 + 50 = 275.
-  // Средний балл 275 / 8 = 34,38 < 40 → среднее ТР 60 (ранг по умолчанию 75 не применяется).
+  // Не стартовавший ЗМС не учитывается в среднем разряде. M35, финишировавших 8 (8 и больше → 5 лучших): МС, МС, КМС, 1 =
+  // 80 + 80 + 65 + 50 = 275. Все ТР 60 → среднее 60. Средний балл 275 / 8 = 34,38 < 40 → остаётся 60 (ранг по умолчанию 75 не применяется).
   // Если бы DNS учитывался, N = 9: (275 + 100) / 9 = 41,67 ≥ 40 → 75,00.
   @Test
   void didNotStartParticipantSportTitleIsNotCounted() {
@@ -171,24 +172,62 @@ class CompetitionRankCalculatorTest {
     assertEquals(new BigDecimal("60.00"), result.comparativeRank());
   }
 
-  // Группа из одного участника: Rсор = его ТР 42 × 1,00 = 42,00. Ранг M10 = 10, расчёт выше.
+  // Группа из 3 участников (2–3 → 2 лучших): ТР 60, 50, 40; лучшие два 60 и 50, среднее 55; Rсор = 55 × 1,00 = 55,00.
   @Test
-  void singleParticipantGroupUsesOwnCurrentRank() {
-    GroupResults group = group(AgeGenderGroup.M10, List.of(finished("p1", 1)));
-    RatingSheet sheet = sheet(rating("p1", "42"));
+  void groupOfThreeUsesTwoBestCurrentRanks() {
+    GroupResults group = group(AgeGenderGroup.M10, finishedList(3));
+    RatingSheet sheet = sheet(ranks(60, 50, 40));
 
     GroupComparativeRank result = calculator.calculate(group, sheet, STATUS_COEFFICIENT);
 
-    assertEquals(new BigDecimal("42.00"), result.comparativeRank());
+    assertEquals(new BigDecimal("55.00"), result.comparativeRank());
   }
 
-  // Коэффициент уровня умножает средний ТР, а не добавляется к единице: одиночный участник с ТР 100 (≥ 65, расчёт выше).
-  // Первенство спортивной школы 0,70 → Rсор = 70,00; Петрозаводск/Карелия/Онежская весна 0,85 → 85,00; СЗФО 1,00 → 100,00.
+  // Единственный участник группы финишировал: Rсор = его неприведённый ТР 42 (лист, колонка «Текущий ранг без приведения»).
+  // Коэффициент статуса не применяется: при 0,70 результат тот же 42,00, а не 42 × 0,70 = 29,40.
+  @Test
+  void singleFinisherUsesOwnRawCurrentRankWithoutStatusCoefficient() {
+    GroupResults group = group(AgeGenderGroup.M10, List.of(finished("p1", 1)));
+    RatingSheet sheet = sheet(ratingWithRaw("p1", "42.00", "42.00"));
+
+    assertEquals(new BigDecimal("42.00"), calculator.calculate(group, sheet, STATUS_COEFFICIENT).comparativeRank());
+    assertEquals(new BigDecimal("42.00"), calculator.calculate(group, sheet, new BigDecimal("0.70")).comparativeRank());
+  }
+
+  // Единственный участник группы снят (DNF): Rсор = 0,00, даже если у него есть ТР в листе.
+  @Test
+  void singleDnfParticipantHasZeroComparativeRank() {
+    GroupResults group = group(AgeGenderGroup.M10, List.of(dnf("p1")));
+    RatingSheet sheet = sheet(ratingWithRaw("p1", "42", "42"));
+
+    assertEquals(new BigDecimal("0.00"), calculator.calculate(group, sheet, STATUS_COEFFICIENT).comparativeRank());
+  }
+
+  // Единственный финишировавший новичок (нет в листе): Rсор = ранг по умолчанию M10 = 10,00 (README 4, пункт 3).
+  @Test
+  void singleFinisherNewcomerUsesDefaultRank() {
+    GroupResults group = group(AgeGenderGroup.M10, List.of(finished("p1", 1)));
+
+    assertEquals(new BigDecimal("10.00"), calculator.calculate(group, sheet(), STATUS_COEFFICIENT).comparativeRank());
+  }
+
+  // Не стартовавший участник не считается: в группе один финишёр и один не стартовавший, Rсор = неприведённый ТР финишёра 42.
+  @Test
+  void didNotStartParticipantDoesNotCountAsGroupMember() {
+    GroupResults group = group(AgeGenderGroup.M10, List.of(finished("p1", 1), didNotStart("p2")));
+    RatingSheet sheet = sheet(ratingWithRaw("p1", "42.00", "42.00"));
+
+    assertEquals(new BigDecimal("42.00"), calculator.calculate(group, sheet, STATUS_COEFFICIENT).comparativeRank());
+  }
+
+  // Коэффициент статуса умножает средний ТР лучших, а не добавляется к единице. Группа из 2 участников (2 → 2 лучших):
+  // ТР 100 и 100, среднее 100 (≥ 65, расчёт выше). Первенство спортивной школы 0,70 → Rсор = 70,00;
+  // Петрозаводск/Карелия/Онежская весна 0,85 → 85,00; СЗФО 1,00 → 100,00.
   // Если бы использовалось (1 + коэффициент), получилось бы 101,00 вместо 100,00 при коэффициенте 1,00.
   @Test
   void statusCoefficientMultipliesAverageRankOfTopParticipants() {
-    GroupResults group = group(AgeGenderGroup.M18, List.of(finished("p1", 1)));
-    RatingSheet sheet = sheet(rating("p1", "100"));
+    GroupResults group = group(AgeGenderGroup.M18, finishedList(2));
+    RatingSheet sheet = sheet(ranks(100, 100));
 
     assertEquals(new BigDecimal("70.00"),
         calculator.calculate(group, sheet, new BigDecimal("0.70")).comparativeRank());
@@ -198,19 +237,19 @@ class CompetitionRankCalculatorTest {
         calculator.calculate(group, sheet, new BigDecimal("1.00")).comparativeRank());
   }
 
-  // Группа из 3 участников M21: ⌊3/3⌋ = 1 лучший ТР (100,5) ≥ 85 → расчётное значение; Rсор = 100,5 × 0,85 = 85,425.
-  // Rсор не округляется: округление выполняется только для итогового Ri и для вывода в Excel.
+  // Группа из 3 участников M21 (3 → 2 лучших): ТР 100,5, 100,5, 10; среднее лучших двух 100,5 ≥ 85 → расчётное значение;
+  // Rсор = 100,5 × 0,85 = 85,425. Rсор не округляется: округление выполняется только для итогового Ri и для вывода в Excel.
   @Test
   void comparativeRankIsNotRoundedInternally() {
     GroupResults group = group(AgeGenderGroup.M21, finishedList(3));
-    RatingSheet sheet = sheet(rating("p1", "100.5"), rating("p2", "10"), rating("p3", "10"));
+    RatingSheet sheet = sheet(rating("p1", "100.5"), rating("p2", "100.5"), rating("p3", "10"));
 
     GroupComparativeRank result = calculator.calculate(group, sheet, new BigDecimal("0.85"));
 
     assertEquals(0, new BigDecimal("85.425").compareTo(result.comparativeRank()));
   }
 
-  // Кейс 1 (сильные гости без ранга): М21, N = 15 → топ-5 по доле, все ТР 60 < 85. Разряды всех 15: 10 × МС + 5 × КМС =
+  // Кейс 1 (сильные гости без ранга): М21, N = 15 → 5 лучших, все ТР 60 < 85. Разряды всех 15: 10 × МС + 5 × КМС =
   // 800 + 325 = 1125; средний балл 1125 / 15 = 75,00 ≥ 65 → ранг по умолчанию 85,00.
   @Test
   void strongGuestsInYoungGroupRaiseRankToDefault() {
@@ -225,7 +264,7 @@ class CompetitionRankCalculatorTest {
     assertEquals(new BigDecimal("85.00"), result.comparativeRank());
   }
 
-  // Кейс 1, другой пример: М21, N = 12 → топ-4 по доле, все ТР 60 < 85. Разряды: 6 × МС, 6 × КМС = 480 + 390 = 870;
+  // Кейс 1, другой пример: М21, N = 12 → 5 лучших, все ТР 60 < 85. Разряды: 6 × МС, 6 × КМС = 480 + 390 = 870;
   // средний балл 870 / 12 = 72,50 ≥ 65 → ранг по умолчанию 85,00.
   @Test
   void strongGuestsInSmallYoungGroupRaiseRankToDefault() {
@@ -239,7 +278,7 @@ class CompetitionRankCalculatorTest {
     assertEquals(new BigDecimal("85.00"), result.comparativeRank());
   }
 
-  // Кейс 2 для М21 (слабая группа ЧиП РК): N = 12 → топ-4, все ТР 60 < 85. Разряды: МС, МС, КМС, КМС, КМС, 1, 1, 1 и
+  // Кейс 2 для М21 (слабая группа ЧиП РК): N = 12 → 5 лучших, все ТР 60 < 85. Разряды: МС, МС, КМС, КМС, КМС, 1, 1, 1 и
   // 4 без разряда = 160 + 195 + 150 = 505; средний балл 505 / 12 = 42,08 < 65 → расчётное среднее 60,00 (а не 85).
   @Test
   void weakYoungGroupWithKmsTitlesKeepsCalculatedAverage() {
@@ -253,7 +292,7 @@ class CompetitionRankCalculatorTest {
     assertEquals(new BigDecimal("60.00"), result.comparativeRank());
   }
 
-  // Кейс 2 (слабая группа): М35, N = 12 → топ-4, все ТР 60 < 75. Разряды: КМС, 2, 2, 3 и 8 без разряда =
+  // Кейс 2 (слабая группа): М35, N = 12 → 5 лучших, все ТР 60 < 75. Разряды: КМС, 2, 2, 3 и 8 без разряда =
   // 65 + 35 + 35 + 25 = 160; средний балл 160 / 12 = 13,33 < 40 → расчётное среднее 60,00 (а не ранг по умолчанию 75).
   @Test
   void weakMasterGroupKeepsCalculatedAverage() {
@@ -266,7 +305,7 @@ class CompetitionRankCalculatorTest {
     assertEquals(new BigDecimal("60.00"), result.comparativeRank());
   }
 
-  // Кейс 2 для М35 (слабая группа ЧиП РК): МС, КМС, КМС, 1, N = 12 → топ-4, все ТР 60 < 75.
+  // Кейс 2 для М35 (слабая группа ЧиП РК): МС, КМС, КМС, 1, N = 12 → 5 лучших, все ТР 60 < 75.
   // Сумма 80 + 65 + 65 + 50 = 260; средний балл 260 / 12 = 21,67 < 40 → расчётное среднее 60,00.
   @Test
   void weakMasterGroupWithSportTitlesFromUserExampleKeepsCalculatedAverage() {
@@ -279,7 +318,7 @@ class CompetitionRankCalculatorTest {
     assertEquals(new BigDecimal("60.00"), result.comparativeRank());
   }
 
-  // Кейс 1 для М35 (сильные гости, ККК): N = 4 → топ-1 по доле, ТР 60 < 75. Разряды: МС, МС, КМС, 1 = 275;
+  // Кейс 1 для М35 (сильные гости, ККК): N = 4 (4–5 → 3 лучших), все ТР 60 < 75. Разряды: МС, МС, КМС, 1 = 275;
   // средний балл 275 / 4 = 68,75 ≥ 40 → ранг по умолчанию 75,00.
   @Test
   void strongGuestsInMasterGroupRaiseRankToDefault() {
@@ -454,6 +493,19 @@ class CompetitionRankCalculatorTest {
 
   private static RatingEntry rating(String id, String currentRank) {
     return ratingWithSportRank(id, currentRank, null);
+  }
+
+  private static RatingEntry ratingWithRaw(String id, String currentRank, String rawCurrentRank) {
+    return new RatingEntry(id, "Имя", "Фамилия", 2000, "Лидер", null, AgeGenderGroup.M10,
+        new BigDecimal(currentRank), null, List.of(), new BigDecimal(rawCurrentRank), null);
+  }
+
+  private static ParticipantResult dnf(String id) {
+    return new ParticipantResult(id, "Имя", "Фамилия", 2000, "Лидер", ParticipantStatus.DNF, null, null);
+  }
+
+  private static ParticipantResult didNotStart(String id) {
+    return new ParticipantResult(id, "Имя", "Фамилия", 2000, "Лидер", ParticipantStatus.DID_NOT_START, null, null);
   }
 
   private static RatingEntry ratingWithSportRank(String id, String currentRank, SportRank sportRank) {

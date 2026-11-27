@@ -2,10 +2,10 @@ package ru.fsork.service;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
-import java.math.RoundingMode;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -25,14 +25,13 @@ import ru.fsork.dto.SportRank;
  */
 public class CompetitionRankCalculator {
 
-  private final BigDecimal topShare = RatingConfig.competitionRankTopShare();
-
-  private final int maxTopCount = RatingConfig.competitionRankMaxTopCount();
+  private final NavigableMap<Integer, Integer> topCountByParticipants = RatingConfig.competitionRankTopCountByParticipants();
 
   /**
    * Рассчитывает Rсор как базовый ранг × коэффициент статуса. Результат не округляется: он используется в расчёте Ri
    * без промежуточного округления, а до сотых округляются только итоговые значения. Коэффициент статуса берётся из уровня
    * соревнования (раздел 4.2 README) и применяется всегда, в том числе к значению по умолчанию.
+   * Если в группе один учитываемый участник, Rсор = его неприведённый ТР (финишировал) или 0 (снят); коэффициент не применяется.
    * Базовый ранг определяется по разделу 4.1 README: средний ТР лучших участников группы; если он меньше ранга
    * возрастной группы по умолчанию, то по среднему баллу разрядов всех участников группы выбирается ранг по умолчанию
    * (сильные гости из других регионов) или расчётный средний ТР (слабая группа).
@@ -49,11 +48,31 @@ public class CompetitionRankCalculator {
     Objects.requireNonNull(ratingSheet, "Лист ранга не указан");
     Objects.requireNonNull(statusCoefficient, "Коэффициент статуса соревнования не указан");
     AgeGenderGroup group = groupResults.group();
+    List<ParticipantResult> competitors = countedParticipants(groupResults);
+    if (competitors.size() == 1) {
+      return new GroupComparativeRank(group, singleParticipantRank(competitors.get(0), group, ratingSheet));
+    }
     BigDecimal baseRank = group.isSpecialTwentyOneA()
         ? group.ageGroup().defaultRank()
         : baseRankOf(groupResults, ratingSheet);
     BigDecimal rank = baseRank.multiply(statusCoefficient);
     return new GroupComparativeRank(group, rank);
+  }
+
+  /**
+   * Единственный учитываемый участник группы: Rсор не считается по среднему. Финишировавший получает свой неприведённый
+   * ТР из листа (новичок — ранг по умолчанию возрастной группы), коэффициент статуса не применяется. Снятый получает 0.
+   */
+  private static BigDecimal singleParticipantRank(ParticipantResult participant, AgeGenderGroup group,
+      RatingSheet ratingSheet) {
+    if (participant.status() == ParticipantStatus.DNF) {
+      return new BigDecimal("0.00");
+    }
+    return ratingSheet.entries().stream()
+        .filter(entry -> entry.participantId().equals(participant.participantId()))
+        .findFirst()
+        .map(RatingEntry::rawCurrentRank)
+        .orElse(group.ageGroup().defaultRank().setScale(2));
   }
 
   private BigDecimal baseRankOf(GroupResults groupResults, RatingSheet ratingSheet) {
@@ -126,10 +145,13 @@ public class CompetitionRankCalculator {
     return entry == null ? null : entry.sportRank();
   }
 
+  /**
+   * Количество лучших по ТР: по таблице rating.competition-rank.top-count-by-participants берётся строка с наибольшим
+   * числом участников, не превышающим N. Для одного участника, которому строки таблицы не подходят, берётся 1.
+   */
   private int topCount(int competitorsCount) {
-    int byShare = BigDecimal.valueOf(competitorsCount).multiply(topShare)
-        .setScale(0, RoundingMode.DOWN).intValue();
-    return Math.min(maxTopCount, Math.max(1, byShare));
+    Map.Entry<Integer, Integer> rule = topCountByParticipants.floorEntry(competitorsCount);
+    return rule == null ? 1 : rule.getValue();
   }
 
   private static BigDecimal averageOf(List<BigDecimal> values) {
