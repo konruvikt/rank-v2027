@@ -1,3 +1,0 @@
-series=FOREST
-level=PRIMARY_SPORT_SCHOOL
-startType=SEPARATE

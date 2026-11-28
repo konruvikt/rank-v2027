@@ -1,3 +1,0 @@
-series=FOREST
-level=KARELIA_CLUB_CUP
-startType=SEPARATE

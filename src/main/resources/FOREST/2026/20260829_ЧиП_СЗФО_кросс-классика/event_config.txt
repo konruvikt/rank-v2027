@@ -1,3 +1,0 @@
-series=FOREST
-level=NORTHWEST_FEDERAL_DISTRICT
-startType=MASS
