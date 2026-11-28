@@ -24,7 +24,8 @@ public class ParticipantIdAssigner {
     for (GroupResults group : protocol.groupResults()) {
       groups.add(withIds(group));
     }
-    return new CompetitionProtocol(protocol.competition(), groups, protocol.ignoredResults());
+    return new CompetitionProtocol(protocol.competition(), groups, protocol.ignoredResults(),
+        protocol.appliedCorrections());
   }
 
   private static GroupResults withIds(GroupResults group) {

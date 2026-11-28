@@ -5,11 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import ru.fsork.dto.AgeGenderGroup;
 import ru.fsork.dto.Competition;
 import ru.fsork.dto.CompetitionLevel;
@@ -166,6 +168,68 @@ class ProtocolParserServiceTest {
             CompetitionLevel.ONEGO_SPRING, RatingSeries.FOREST, StartType.SEPARATE, EMPTY_SHEET));
 
     assertTrue(exception.getMessage().contains("начинаться с даты ГГГГММДД"), exception.getMessage());
+  }
+
+  // Файл corrections.txt в папке протокола отсутствует: значения из PDF остаются как есть, список исправлений пуст.
+  @Test
+  void protocolWithoutCorrectionsFileKeepsParsedValues(@TempDir Path folder) {
+    CompetitionProtocol protocol = service.parse(folder.resolve("20260502 Тест.pdf").toString(),
+        CompetitionLevel.ONEGO_SPRING, RatingSeries.FOREST, StartType.SEPARATE, EMPTY_SHEET);
+
+    assertEquals("Куликова", findGroup(protocol, AgeGenderGroup.W16).participants().get(0).lastName());
+    assertTrue(protocol.appliedCorrections().isEmpty());
+  }
+
+  // Файл corrections.txt лежит в той же папке, что и протокол. Исправление №1 меняет фамилию Куликовой на «Крылова»
+  // и команду «Istoc» на «Лидер» (группа Ж16). После парсинга участник записан с новыми значениями,
+  // а описание исправления попадает в список примененных.
+  @Test
+  void correctionsFileInProtocolFolderChangesParsedValues(@TempDir Path folder) throws Exception {
+    writeCorrections(folder, """
+        1
+        old_values
+        Группа = Ж16
+        Фамилия = Куликова
+        Имя = Милана
+        Год рождения = 2010
+        new_values
+        Фамилия = Крылова
+        Команда = Лидер
+        """);
+
+    CompetitionProtocol protocol = service.parse(folder.resolve("20260502 Тест.pdf").toString(),
+        CompetitionLevel.ONEGO_SPRING, RatingSeries.FOREST, StartType.SEPARATE, EMPTY_SHEET);
+
+    ParticipantResult changed = findGroup(protocol, AgeGenderGroup.W16).participants().get(0);
+    assertEquals("Крылова", changed.lastName());
+    assertEquals("Лидер", changed.team());
+    assertEquals(2010, changed.birthYear());
+    assertEquals(List.of("группа Ж16; Куликова Милана; фамилия «Куликова» → «Крылова»; команда «Istoc» → «Лидер»"),
+        protocol.appliedCorrections());
+  }
+
+  // Файл исправлений с ошибкой (нет группы в old_values) не даёт молча пропустить исправление:
+  // ошибка на русском языке называет файл и причину.
+  @Test
+  void brokenCorrectionsFileIsReportedWithRussianMessage(@TempDir Path folder) throws Exception {
+    writeCorrections(folder, """
+        1
+        old_values
+        Фамилия = Куликова
+        new_values
+        Фамилия = Крылова
+        """);
+
+    ProtocolException exception = assertThrows(ProtocolException.class,
+        () -> service.parse(folder.resolve("20260502 Тест.pdf").toString(),
+            CompetitionLevel.ONEGO_SPRING, RatingSeries.FOREST, StartType.SEPARATE, EMPTY_SHEET));
+
+    assertTrue(exception.getMessage().contains(ParticipantCorrectionsReader.FILE_NAME), exception.getMessage());
+    assertTrue(exception.getMessage().contains("в old_values не указана группа"), exception.getMessage());
+  }
+
+  private static void writeCorrections(Path folder, String text) throws Exception {
+    Files.writeString(folder.resolve(ParticipantCorrectionsReader.FILE_NAME), text);
   }
 
   private CompetitionProtocol parseSynthetic() {

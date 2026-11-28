@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import ru.fsork.dto.AgeGenderGroup;
 import ru.fsork.dto.GroupResults;
@@ -411,4 +413,170 @@ class ProtocolTextParserTest {
     List<GroupResults> groups = parser.parse(FILE_NAME, text, COMPETITION_YEAR, sheet).groups();
 
     assertEquals("m-a", groups.get(0).participants().get(0).participantId());
-  }}
+  }
+
+  // Исправление №1 меняет фамилию «Иванов» на «Петров» до сопоставления с листом ранга.
+  // В листе ранга есть Петров Иван 2010 г.р. из команды «Лидер» с id «m-p», поэтому id присваивается именно ему.
+  // Без исправления сопоставления с id не было бы: в листе нет Иванова с таким id.
+  @Test
+  void correctionIsAppliedBeforeParticipantIdMapping() {
+    String text = """
+        М18
+        п/п Фамилия, Имя Г.р Разр. Команда Номер Результат Место Отст. Очки
+        1 Иванов Иван 2010 Лидер 835 00:15:30 1 40
+        """;
+    RatingSheets sheet = RatingSheets.of(RatingSeries.FOREST, List.of(
+        new RatingEntry("m-p", "Иван", "Петров", 2010, "Лидер", AgeGenderGroup.M16, new BigDecimal("100"))));
+    List<ParticipantCorrection> corrections = List.of(correction(1, AgeGenderGroup.M18,
+        Map.of(CorrectionField.LAST_NAME, "Иванов", CorrectionField.FIRST_NAME, "Иван", CorrectionField.BIRTH_YEAR, "2010"),
+        Map.of(CorrectionField.LAST_NAME, "Петров")));
+
+    ProtocolTextParser.ParseResult result = parser.parse(FILE_NAME, text, COMPETITION_YEAR, sheet, corrections);
+
+    assertEquals("Петров", result.groups().get(0).participants().get(0).lastName());
+    assertEquals("m-p", result.groups().get(0).participants().get(0).participantId());
+    assertEquals(1, result.appliedCorrections().size());
+  }
+
+  // Участник «Старшый Олег 2014» из М10 без исправления игнорируется: 2014 г.р. вне допуска группы (см. тест выше).
+  // Исправление №1 меняет год рождения на 2016 (2026 − 10 = 2016, допуск проходит). После исправления участник остаётся,
+  // и список проигнорированных результатов пуст: проверка года выполняется уже по исправленным данным.
+  @Test
+  void correctedBirthYearMakesParticipantValid() {
+    String text = """
+        М10
+        п/п Фамилия, Имя Г.р Разр. Команда Номер Результат Место Отст. Очки
+        1 Старшый Олег 2014 Лидер 101 00:20:00 1 40
+        """;
+    List<ParticipantCorrection> corrections = List.of(correction(1, AgeGenderGroup.M10,
+        Map.of(CorrectionField.LAST_NAME, "Старшый", CorrectionField.FIRST_NAME, "Олег", CorrectionField.BIRTH_YEAR, "2014"),
+        Map.of(CorrectionField.BIRTH_YEAR, "2016")));
+
+    ProtocolTextParser.ParseResult result = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET, corrections);
+
+    assertEquals(1, result.groups().get(0).participants().size());
+    assertEquals(2016, result.groups().get(0).participants().get(0).birthYear());
+    assertTrue(result.ignoredResults().isEmpty(), result.ignoredResults().toString());
+  }
+
+  // «Медленный Пётр» с результатом 03:00:01 (на 1 с больше границы) без исправления пропускается.
+  // Исправление №1 записывает результат 02:59:59 = 2 ч 59 мин 59 с = 10 799 с: это меньше трёх часов, участник остаётся.
+  @Test
+  void correctedResultUnderThreeHoursIsKept() {
+    String text = """
+        М18
+        п/п Фамилия, Имя Г.р Разр. Команда Номер Результат Место Отст. Очки
+        1 Медленный Пётр 2010 Лидер 835 03:00:01 1 40
+        """;
+    List<ParticipantCorrection> corrections = List.of(correction(1, AgeGenderGroup.M18,
+        Map.of(CorrectionField.LAST_NAME, "Медленный", CorrectionField.FIRST_NAME, "Пётр", CorrectionField.RESULT, "03:00:01"),
+        Map.of(CorrectionField.RESULT, "02:59:59")));
+
+    ProtocolTextParser.ParseResult result = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET, corrections);
+
+    assertEquals(1, result.groups().get(0).participants().size());
+    assertEquals(Duration.ofSeconds(10_799), result.groups().get(0).participants().get(0).time());
+    assertTrue(result.ignoredResults().isEmpty(), result.ignoredResults().toString());
+  }
+
+  // Corner case: исправление меняет год рождения на «2010» (2026 − 10 = 2016, допуск 2015). Такой год для М10 — ошибка,
+  // участник снова игнорируется при проверке возраста уже после исправления, и попадает в список проигнорированных.
+  @Test
+  void correctedBirthYearOutsideGroupIsIgnoredAfterCorrection() {
+    String text = """
+        М10
+        п/п Фамилия, Имя Г.р Разр. Команда Номер Результат Место Отст. Очки
+        1 Старшый Олег 2016 Лидер 101 00:20:00 1 40
+        """;
+    List<ParticipantCorrection> corrections = List.of(correction(1, AgeGenderGroup.M10,
+        Map.of(CorrectionField.LAST_NAME, "Старшый", CorrectionField.FIRST_NAME, "Олег", CorrectionField.BIRTH_YEAR, "2016"),
+        Map.of(CorrectionField.BIRTH_YEAR, "2010")));
+
+    ProtocolTextParser.ParseResult result = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET, corrections);
+
+    assertTrue(result.groups().get(0).participants().isEmpty());
+    assertEquals(1, result.ignoredResults().size(), result.ignoredResults().toString());
+  }
+
+  // В протоколе нет участника «Кузнецов» в группе М18: исправление не применяется, ошибка содержит его номер.
+  @Test
+  void correctionWithoutParticipantInProtocolIsRejected() {
+    String text = """
+        М18
+        п/п Фамилия, Имя Г.р Разр. Команда Номер Результат Место Отст. Очки
+        1 Иванов Иван 2010 Лидер 835 00:15:30 1 40
+        """;
+    List<ParticipantCorrection> corrections = List.of(correction(1, AgeGenderGroup.M18,
+        Map.of(CorrectionField.LAST_NAME, "Кузнецов", CorrectionField.FIRST_NAME, "Иван", CorrectionField.BIRTH_YEAR, "2010"),
+        Map.of(CorrectionField.TEAM, "Спартак")));
+
+    ProtocolException exception = assertThrows(ProtocolException.class,
+        () -> parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET, corrections));
+
+    assertTrue(exception.getMessage().contains("Исправление №1"), exception.getMessage());
+    assertTrue(exception.getMessage().contains("нет участника"), exception.getMessage());
+  }
+
+  // Corner case: исправления не достают до открытого класса — его строки в группы не входят.
+  // Петров из «OPEN» не найден в группе Ж14, поэтому исправление отклоняется.
+  @Test
+  void correctionDoesNotReachOpenClassParticipants() {
+    String text = """
+        Ж14
+        п/п Фамилия, Имя Г.р Разр. Команда Номер Результат Место Отст. Очки
+        1 Коробейникова Алёна 2012 1р Istoc 510 00:34:15 1 40
+        OPEN
+        1 Петров Иван 2005 Лидер 101 00:20:00 1
+        """;
+    List<ParticipantCorrection> corrections = List.of(correction(1, AgeGenderGroup.W14,
+        Map.of(CorrectionField.LAST_NAME, "Петров", CorrectionField.FIRST_NAME, "Иван", CorrectionField.BIRTH_YEAR, "2005"),
+        Map.of(CorrectionField.TEAM, "Спартак")));
+
+    ProtocolException exception = assertThrows(ProtocolException.class,
+        () -> parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET, corrections));
+
+    assertTrue(exception.getMessage().contains("нет участника"), exception.getMessage());
+  }
+
+  // Два исправления попадают в результат в порядке файла: №1 меняет команду Иванова, №2 — место Сидорова с 2 на 3.
+  // Описания в списке в том же порядке, а группа указана как «М18».
+  @Test
+  void appliedCorrectionsAreReturnedInFileOrder() {
+    String text = """
+        М18
+        п/п Фамилия, Имя Г.р Разр. Команда Номер Результат Место Отст. Очки
+        1 Иванов Иван 2010 Лидер 835 00:15:30 1 40
+        2 Сидоров Сергей 2010 Лидер 836 00:16:00 2 39
+        """;
+    List<ParticipantCorrection> corrections = List.of(
+        correction(1, AgeGenderGroup.M18, Map.of(CorrectionField.LAST_NAME, "Иванов", CorrectionField.FIRST_NAME, "Иван",
+                CorrectionField.BIRTH_YEAR, "2010"),
+            Map.of(CorrectionField.TEAM, "Спартак")),
+        correction(2, AgeGenderGroup.M18, Map.of(CorrectionField.LAST_NAME, "Сидоров", CorrectionField.FIRST_NAME, "Сергей",
+                CorrectionField.BIRTH_YEAR, "2010"),
+            Map.of(CorrectionField.PLACE, "3")));
+
+    ProtocolTextParser.ParseResult result = parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET, corrections);
+
+    assertEquals(List.of(
+        "группа М18; Иванов Иван; команда «Лидер» → «Спартак»",
+        "группа М18; Сидоров Сергей; место «2» → «3»"), result.appliedCorrections());
+  }
+
+  // Без исправлений (перегрузка без списка) список примененных исправлений пуст.
+  @Test
+  void parseWithoutCorrectionsHasNoAppliedCorrections() {
+    String text = """
+        М18
+        п/п Фамилия, Имя Г.р Разр. Команда Номер Результат Место Отст. Очки
+        1 Иванов Иван 2010 Лидер 835 00:15:30 1 40
+        """;
+
+    assertTrue(parser.parse(FILE_NAME, text, COMPETITION_YEAR, EMPTY_SHEET).appliedCorrections().isEmpty());
+  }
+
+  private static ParticipantCorrection correction(int number, AgeGenderGroup group,
+      Map<CorrectionField, String> oldValues, Map<CorrectionField, String> newValues) {
+    return new ParticipantCorrection(number, group, oldValues, newValues);
+  }
+}

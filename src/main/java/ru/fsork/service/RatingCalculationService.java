@@ -72,7 +72,7 @@ public class RatingCalculationService {
     Path file = excelGenerator.generateRatingFile(new RatingFileRequest(rating, history.latestRating(), folder,
         history.latestRatingFile(), protocolFile, protocolWithIds.ignoredResults(), windowStarts,
         RatingParametersDescriber.describe(config.level(), config.startType(), windowStarts.size()),
-        groupSportRankCalculator.averagesOf(protocolWithIds.groupResults())));
+        groupSportRankCalculator.averagesOf(protocolWithIds.groupResults()), protocolWithIds.appliedCorrections()));
     LOG.info("Ранг сохранён в файл: " + file.toAbsolutePath());
     return file;
   }

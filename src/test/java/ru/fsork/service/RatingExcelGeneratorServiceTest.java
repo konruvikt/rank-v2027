@@ -806,6 +806,64 @@ class RatingExcelGeneratorServiceTest {
     }
   }
 
+  // Исправления пишутся на «Метаданные» через две пустые строки после проигнорированных результатов: одно исправление — одна строка.
+  // Строки: проигнорированный результат, пустая, пустая, «Исправление» с описанием, «Исправление» с описанием.
+  @Test
+  void correctionsAreWrittenOneRowEachTwoBlankRowsAfterIgnoredResults() throws IOException {
+    RatingFileRequest request = new RatingFileRequest(
+        RatingSheets.of(RatingSeries.FOREST, List.of(male("a", "Алексеев", "80"))),
+        RatingSheets.of(RatingSeries.FOREST, List.of()),
+        eventDirectory(), null, protocolFile(), List.of("Проигнорированный участник"), List.of(),
+        List.of(), Map.of(),
+        List.of("группа М21; Иванов Иван; фамилия «Иванов» → «Петров»", "группа М21; Сидоров Сергей; место «2» → «3»"));
+
+    try (XSSFWorkbook workbook = open(generator.generateRatingFile(request))) {
+      Sheet metadata = workbook.getSheet("Метаданные");
+      int ignored = rowIndexOf(metadata, "Проигнорированный результат");
+      assertBlankRows(metadata, ignored + 1, ignored + 2);
+      int first = rowIndexOf(metadata, "Исправление");
+      assertEquals(ignored + 3, first);
+      assertEquals(List.of("Исправление", "группа М21; Иванов Иван; фамилия «Иванов» → «Петров»"),
+          rowValues(metadata.getRow(first)));
+      assertEquals(List.of("Исправление", "группа М21; Сидоров Сергей; место «2» → «3»"),
+          rowValues(metadata.getRow(first + 1)));
+      assertTrue(metadata.getRow(first + 2) == null || isBlank(metadata.getRow(first + 2), 0));
+    }
+  }
+
+  // Без проигнорированных результатов исправления идут после параметров тоже через две пустые строки.
+  // Параметр «Тип старта» в строке p, пустые строки p+1 и p+2, первое исправление — в строке p+3.
+  @Test
+  void correctionsFollowParametersAfterTwoBlankRowsWhenNoIgnoredResults() throws IOException {
+    RatingFileRequest request = new RatingFileRequest(
+        RatingSheets.of(RatingSeries.FOREST, List.of(male("a", "Алексеев", "80"))),
+        RatingSheets.of(RatingSeries.FOREST, List.of()),
+        eventDirectory(), null, protocolFile(), List.of(), List.of(),
+        List.of(new RatingParameter("Тип старта", "раздельный")), Map.of(),
+        List.of("группа М21; Иванов Иван; команда «Лидер» → «пусто»"));
+
+    try (XSSFWorkbook workbook = open(generator.generateRatingFile(request))) {
+      Sheet metadata = workbook.getSheet("Метаданные");
+      int parameter = rowIndexOf(metadata, "Тип старта");
+      assertBlankRows(metadata, parameter + 1, parameter + 2);
+      assertEquals(List.of("Исправление", "группа М21; Иванов Иван; команда «Лидер» → «пусто»"),
+          rowValues(metadata.getRow(parameter + 3)));
+    }
+  }
+
+  // Без исправлений на листе «Метаданные» нет строк «Исправление», даже если есть проигнорированные результаты.
+  @Test
+  void noCorrectionLabelWhenNoCorrectionsApplied() throws IOException {
+    RatingFileRequest request = new RatingFileRequest(
+        RatingSheets.of(RatingSeries.FOREST, List.of(male("a", "Алексеев", "80"))),
+        RatingSheets.of(RatingSeries.FOREST, List.of()),
+        eventDirectory(), null, protocolFile(), List.of("Проигнорированный участник"));
+
+    try (XSSFWorkbook workbook = open(generator.generateRatingFile(request))) {
+      assertFalse(hasLabel(workbook.getSheet("Метаданные"), "Исправление"));
+    }
+  }
+
   // Пустой ранг: нечего записывать — понятная ошибка на русском языке.
   @Test
   void emptyRatingIsRejectedWithRussianMessage() {

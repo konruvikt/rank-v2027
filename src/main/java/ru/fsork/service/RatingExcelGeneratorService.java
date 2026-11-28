@@ -51,6 +51,7 @@ public class RatingExcelGeneratorService {
 
   private static final String METADATA_SHEET_NAME = "Метаданные";
   private static final String IGNORED_RESULT_LABEL = "Проигнорированный результат";
+  private static final String CORRECTION_LABEL = "Исправление";
   private static final Pattern EVENT_FOLDER_DATE = Pattern.compile("(\\d{8})(_.*)?");
   private static final DateTimeFormatter EVENT_DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd");
   private static final DateTimeFormatter DISPLAY_DATE_FORMAT = DateTimeFormatter.ofPattern("dd.MM.yyyy");
@@ -121,7 +122,7 @@ public class RatingExcelGeneratorService {
         previousRatingFile, request.protocolFile(), generatedAt, request.parameters());
     Path file = targetDirectory.resolve(fileName(eventDate));
     writeWorkbook(file, ratingSheets, previousSheets, metadata, request.ignoredResults(),
-        request.groupAverageSportRanks());
+        request.appliedCorrections(), request.groupAverageSportRanks());
     return file;
   }
 
@@ -177,7 +178,8 @@ public class RatingExcelGeneratorService {
   }
 
   private static void writeWorkbook(Path file, RatingSheets ratingSheets, RatingSheets previousSheets,
-      List<RatingMetadata> metadata, List<String> ignoredResults, Map<AgeGenderGroup, BigDecimal> groupAverageSportRanks) {
+      List<RatingMetadata> metadata, List<String> ignoredResults, List<String> appliedCorrections,
+      Map<AgeGenderGroup, BigDecimal> groupAverageSportRanks) {
     try (XSSFWorkbook workbook = new XSSFWorkbook();
          OutputStream out = Files.newOutputStream(file)) {
       RatingExcelStyles styles = new RatingExcelStyles(workbook);
@@ -186,7 +188,8 @@ public class RatingExcelGeneratorService {
         writeRatingSheet(sheet, ratingSheets.sheetOf(gender), previousSheets.sheetOf(gender),
             ratingSheets.series(), styles, groupAverageSportRanks);
       }
-      writeMetadata(workbook.createSheet(METADATA_SHEET_NAME), metadata, ignoredResults, styles.header());
+      writeMetadata(workbook.createSheet(METADATA_SHEET_NAME), metadata, ignoredResults, appliedCorrections,
+          styles.header());
       workbook.write(out);
     } catch (IOException e) {
       throw new UncheckedIOException("Не удалось записать файл ранга " + file, e);
@@ -354,9 +357,9 @@ public class RatingExcelGeneratorService {
   }
 
   // Порядок листа «Метаданные»: параметры; две пустые строки перед таблицами, одна — между таблицами; две пустые
-  // строки перед проигнорированными результатами.
+  // строки перед проигнорированными результатами; две пустые строки перед исправлениями (по одной строке на исправление).
   private static void writeMetadata(Sheet sheet, List<RatingMetadata> metadata, List<String> ignoredResults,
-      CellStyle boldStyle) {
+      List<String> appliedCorrections, CellStyle boldStyle) {
     int rowIndex = 0;
     for (RatingParameter parameter : parametersOf(metadata)) {
       rowIndex = writeParameter(sheet, rowIndex, parameter, boldStyle);
@@ -376,6 +379,12 @@ public class RatingExcelGeneratorService {
     }
     for (String message : ignoredResults) {
       rowIndex = writeParameter(sheet, rowIndex, new RatingParameter(IGNORED_RESULT_LABEL, message), boldStyle);
+    }
+    if (!appliedCorrections.isEmpty() && rowIndex > 0) {
+      rowIndex += METADATA_GAP_BEFORE_BLOCK;
+    }
+    for (String description : appliedCorrections) {
+      rowIndex = writeParameter(sheet, rowIndex, new RatingParameter(CORRECTION_LABEL, description), boldStyle);
     }
     setMetadataColumnWidths(sheet);
   }

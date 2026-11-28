@@ -38,6 +38,7 @@ public class ProtocolParserService {
 
   private final Function<String, String> textSource;
   private final ProtocolTextParser textParser = new ProtocolTextParser();
+  private final ParticipantCorrectionsReader correctionsReader = new ParticipantCorrectionsReader();
 
   public ProtocolParserService() {
     this(ProtocolParserService::readPdfText);
@@ -49,7 +50,8 @@ public class ProtocolParserService {
   }
 
   /**
-   * Читает протокол с диска и разбирает его.
+   * Читает протокол с диска и разбирает его вместе с файлом исправлений {@code corrections.txt} из той же папки,
+   * если он есть.
    * Название и дата соревнования берутся из имени файла, остальные параметры передаёт вызывающий код.
    *
    * @param filePath  путь к PDF-файлу, например
@@ -58,16 +60,20 @@ public class ProtocolParserService {
    * @param series    серия ранга
    * @param startType   тип старта
    * @param ratingSheets ранг того же зачёта, по листам мужчин и женщин участникам присваиваются id
-   * @return протокол с группами и участниками
-   * @throws ProtocolException если имя файла некорректно, файл не найден или его не удалось разобрать
+   * @return протокол с группами, участниками и описаниями применённых исправлений
+   * @throws ProtocolException если имя файла некорректно, файл не найден, его не удалось разобрать
+   *                           или файл исправлений содержит ошибки
    */
   public CompetitionProtocol parse(String filePath, CompetitionLevel level, RatingSeries series, StartType startType,
       RatingSheets ratingSheets) {
     Competition competition = competitionOf(filePath, level, series, startType);
     String text = textSource.apply(filePath);
+    List<ParticipantCorrection> corrections = correctionsReader.readFolder(
+        Path.of(filePath).toAbsolutePath().getParent());
     ProtocolTextParser.ParseResult parsed = textParser.parse(filePath, text, competition.date().getYear(),
-        ratingSheets);
-    return new CompetitionProtocol(competition, parsed.groups(), parsed.ignoredResults());
+        ratingSheets, corrections);
+    return new CompetitionProtocol(competition, parsed.groups(), parsed.ignoredResults(),
+        parsed.appliedCorrections());
   }
 
   private static Competition competitionOf(String filePath, CompetitionLevel level, RatingSeries series,

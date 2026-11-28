@@ -22,6 +22,7 @@ class ProtocolTextParser {
   private final ProtocolFormatDetector formatDetector = new ProtocolFormatDetector();
   private final ParticipantIdMapper participantIdMapper = new ParticipantIdMapper();
   private final ProtocolResultValidator resultValidator = new ProtocolResultValidator();
+  private final ParticipantCorrectionApplier correctionApplier = new ParticipantCorrectionApplier();
 
   /**
    * Разбирает текст протокола.
@@ -30,32 +31,50 @@ class ProtocolTextParser {
    * Каждый пропущенный результат записывается в лог и в список {@link ParseResult#ignoredResults()}.
    * После разбора каждому оставшемуся участнику присваивается id из листа ранга, если его удалось сопоставить.
    *
+   * Исправления из {@code corrections.txt} применяются после разбора строк и до проверок: исправленная строка
+   * проходит те же проверки, что и исходная.
+   *
    * @param fileName        имя файла, нужно только для сообщений и логов
    * @param text            текст протокола, полученный из PDF
    * @param competitionYear год соревнования, по нему проверяется год рождения участников
    * @param ratingSheets    ранг того же зачёта, по листам мужчин и женщин сопоставляются id
-   * @return группы в порядке следования в протоколе (открытый класс исключён) и сообщения о проигнорированных результатах
-   * @throws ProtocolException если строка не распознана или в протоколе нет ни одной группы
+   * @param corrections     исправления из файла соревнования в порядке следования в файле; может быть пустым
+   * @return группы в порядке следования в протоколе (открытый класс исключён), сообщения о проигнорированных
+   *         результатах и описания применённых исправлений
+   * @throws ProtocolException если строка не распознана, в протоколе нет ни одной группы или исправление не применимо
    */
-  ParseResult parse(String fileName, String text, int competitionYear, RatingSheets ratingSheets) {
+  ParseResult parse(String fileName, String text, int competitionYear, RatingSheets ratingSheets,
+      List<ParticipantCorrection> corrections) {
     ProtocolFormat format = formatDetector.detect(fileName, text);
     List<Section> sections = sectionsOf(format, fileName, text);
     if (sections.isEmpty()) {
       throw new ProtocolException("В протоколе «" + fileName + "» не найдено ни одной возрастной группы");
     }
-    List<String> ignoredResults = new ArrayList<>();
-    List<Section> groupSections = validSections(fileName, sections, competitionYear, ignoredResults);
-    List<String> participantIds = participantIdMapper.findParticipantIds(queriesOf(groupSections), ratingSheets);
-    List<GroupResults> groups = new ArrayList<>();
-    int nextIndex = 0;
-    for (Section section : groupSections) {
-      List<ParticipantResult> participants = new ArrayList<>();
-      for (ParticipantResult result : section.participants()) {
-        participants.add(result.withParticipantId(participantIds.get(nextIndex++)));
-      }
-      groups.add(new GroupResults(section.ageGroup(), participants));
+    ParticipantCorrectionApplier.CorrectionResult corrected = correctionApplier.apply(corrections, groupsOf(sections));
+    if (!corrected.descriptions().isEmpty()) {
+      LOG.info("Применено исправлений из файла «" + ParticipantCorrectionsReader.FILE_NAME + "»: "
+          + corrected.descriptions().size());
     }
-    return new ParseResult(groups, ignoredResults);
+    List<String> ignoredResults = new ArrayList<>();
+    List<GroupResults> validGroups = validGroups(fileName, corrected.groups(), competitionYear, ignoredResults);
+    List<String> participantIds = participantIdMapper.findParticipantIds(queriesOf(validGroups), ratingSheets);
+    return new ParseResult(withParticipantIds(validGroups, participantIds), ignoredResults, corrected.descriptions());
+  }
+
+  /**
+   * Разбирает текст протокола без исправлений.
+   *
+   * @see #parse(String, String, int, RatingSheets, List)
+   */
+  ParseResult parse(String fileName, String text, int competitionYear, RatingSheets ratingSheets) {
+    return parse(fileName, text, competitionYear, ratingSheets, List.of());
+  }
+
+  private static List<GroupResults> groupsOf(List<Section> sections) {
+    return sections.stream()
+        .filter(section -> !section.isOpenClass())
+        .map(section -> new GroupResults(section.ageGroup(), section.participants()))
+        .toList();
   }
 
   private static List<Section> sectionsOf(ProtocolFormat format, String fileName, String text) {
@@ -104,26 +123,23 @@ class ProtocolTextParser {
     }
   }
 
-  private List<Section> validSections(String fileName, List<Section> sections, int competitionYear,
+  private List<GroupResults> validGroups(String fileName, List<GroupResults> groups, int competitionYear,
       List<String> ignoredResults) {
-    List<Section> groupSections = sections.stream()
-        .filter(section -> !section.isOpenClass())
-        .toList();
-    long slowCount = groupSections.stream()
-        .flatMap(section -> section.participants().stream())
+    long slowCount = groups.stream()
+        .flatMap(group -> group.participants().stream())
         .filter(resultValidator::isSlow)
         .count();
     if (slowCount > 0) {
       ignore(ignoredResults, "Протокол «" + fileName + "»: проигнорировано результатов больше трёх часов: " + slowCount);
     }
-    List<Section> valid = new ArrayList<>();
-    for (Section section : groupSections) {
+    List<GroupResults> valid = new ArrayList<>();
+    for (GroupResults group : groups) {
       List<ParticipantResult> kept = new ArrayList<>();
-      for (ParticipantResult result : section.participants()) {
+      for (ParticipantResult result : group.participants()) {
         if (resultValidator.isSlow(result)) {
           continue;
         }
-        Optional<String> violation = resultValidator.ageGroupViolation(fileName, section.ageGroup(), result,
+        Optional<String> violation = resultValidator.ageGroupViolation(fileName, group.group(), result,
             competitionYear);
         if (violation.isPresent()) {
           ignore(ignoredResults, violation.get());
@@ -131,7 +147,7 @@ class ProtocolTextParser {
           kept.add(result);
         }
       }
-      valid.add(new Section(section.ageGroup(), kept));
+      valid.add(new GroupResults(group.group(), kept));
     }
     return valid;
   }
@@ -141,18 +157,32 @@ class ProtocolTextParser {
     ignoredResults.add(message);
   }
 
-  private static List<ParticipantIdMapper.Query> queriesOf(List<Section> groupSections) {
-    return groupSections.stream()
-        .flatMap(section -> section.participants().stream()
+  private static List<GroupResults> withParticipantIds(List<GroupResults> groups, List<String> participantIds) {
+    List<GroupResults> result = new ArrayList<>();
+    int nextIndex = 0;
+    for (GroupResults group : groups) {
+      List<ParticipantResult> participants = new ArrayList<>();
+      for (ParticipantResult participant : group.participants()) {
+        participants.add(participant.withParticipantId(participantIds.get(nextIndex++)));
+      }
+      result.add(new GroupResults(group.group(), participants));
+    }
+    return result;
+  }
+
+  private static List<ParticipantIdMapper.Query> queriesOf(List<GroupResults> groups) {
+    return groups.stream()
+        .flatMap(group -> group.participants().stream()
             .map(result -> new ParticipantIdMapper.Query(result.lastName(), result.firstName(), result.birthYear(),
-                result.team(), section.ageGroup().gender())))
+                result.team(), group.group().gender())))
         .toList();
   }
 
   /**
-   * Группы протокола и сообщения о проигнорированных результатах (для лога и листа «Метаданные»).
+   * Группы протокола, сообщения о проигнорированных результатах (для лога и листа «Метаданные») и описания
+   * применённых исправлений из {@code corrections.txt}.
    */
-  record ParseResult(List<GroupResults> groups, List<String> ignoredResults) {
+  record ParseResult(List<GroupResults> groups, List<String> ignoredResults, List<String> appliedCorrections) {
   }
 
   /**

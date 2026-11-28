@@ -19,6 +19,7 @@ import java.util.Objects;
  * @param windowStarts         старты окна от текущего к самому старому с коэффициентами (число стартов в зачёте)
  * @param parameters           общие параметры соревнования (формулы и коэффициенты); пишутся на лист «Метаданные»
  * @param groupAverageSportRanks средний балл разрядов каждой группы старта; пишется в колонку «Средний разряд группы»
+ * @param appliedCorrections   описания применённых исправлений из файла {@code corrections.txt}; пишутся на лист «Метаданные»
  */
 public record RatingFileRequest(
     RatingSheets ratingSheets,
@@ -29,7 +30,8 @@ public record RatingFileRequest(
     List<String> ignoredResults,
     List<WindowStart> windowStarts,
     List<RatingMetadata> parameters,
-    Map<AgeGenderGroup, BigDecimal> groupAverageSportRanks) {
+    Map<AgeGenderGroup, BigDecimal> groupAverageSportRanks,
+    List<String> appliedCorrections) {
 
   public RatingFileRequest {
     Objects.requireNonNull(ratingSheets, "Ранг зачёта не указан");
@@ -40,10 +42,19 @@ public record RatingFileRequest(
     Objects.requireNonNull(windowStarts, "Старты окна не указаны");
     Objects.requireNonNull(parameters, "Общие параметры соревнования не указаны");
     Objects.requireNonNull(groupAverageSportRanks, "Средние баллы разрядов групп не указаны");
+    Objects.requireNonNull(appliedCorrections, "Список применённых исправлений не указан");
     ignoredResults = List.copyOf(ignoredResults);
     windowStarts = List.copyOf(windowStarts);
     parameters = List.copyOf(parameters);
     groupAverageSportRanks = Map.copyOf(groupAverageSportRanks);
+    appliedCorrections = List.copyOf(appliedCorrections);
+  }
+
+  public RatingFileRequest(RatingSheets ratingSheets, RatingSheets previousRatingSheets, Path targetDirectory,
+      Path previousRatingFile, Path protocolFile, List<String> ignoredResults, List<WindowStart> windowStarts,
+      List<RatingMetadata> parameters, Map<AgeGenderGroup, BigDecimal> groupAverageSportRanks) {
+    this(ratingSheets, previousRatingSheets, targetDirectory, previousRatingFile, protocolFile, ignoredResults,
+        windowStarts, parameters, groupAverageSportRanks, List.of());
   }
 
   public RatingFileRequest(RatingSheets ratingSheets, RatingSheets previousRatingSheets, Path targetDirectory,
