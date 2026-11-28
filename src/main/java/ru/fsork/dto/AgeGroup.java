@@ -48,4 +48,11 @@ public enum AgeGroup {
   public int sportRankAverageThreshold() {
     return sportRankAverageThreshold;
   }
+
+  /**
+   * Обозначение группы без пола в протоколах: «21А» (кириллическая А), «10», «80».
+   */
+  public String label() {
+    return name().substring("AGE_".length()).replace('A', 'А');
+  }
 }

@@ -2,6 +2,7 @@ package ru.fsork.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -11,10 +12,13 @@ import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.Row;
@@ -26,10 +30,18 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import ru.fsork.dto.AgeGenderGroup;
+import ru.fsork.dto.Competition;
+import ru.fsork.dto.CompetitionLevel;
+import ru.fsork.dto.CompetitionProtocol;
+import ru.fsork.dto.GroupResults;
+import ru.fsork.dto.ParticipantResult;
+import ru.fsork.dto.ParticipantStatus;
 import ru.fsork.dto.RankCalculationDetails;
 import ru.fsork.dto.RatingEntry;
 import ru.fsork.dto.RatingFileRequest;
 import ru.fsork.dto.RatingParameter;
+import ru.fsork.dto.RatingTable;
+import ru.fsork.dto.StartType;
 import ru.fsork.dto.WindowStart;
 import ru.fsork.dto.RatingSeries;
 import ru.fsork.dto.RatingSheets;
@@ -39,28 +51,31 @@ import ru.fsork.dto.WindowRank;
 class RatingExcelGeneratorServiceTest {
 
   private static final List<String> HEADERS = List.of(
-      "№", "Фамилия", "Имя", "Разряд", "Год рождения", "Команда", "Группа", "Текущий ранг", "Пред. ранг", "Изм. ранга",
-      "Пред. место", "Изм. места", "Ранг предыдущих стартов", "Ранг соревнования участника",
-      "Текущий ранг без приведения к 100", "Первый множитель: t_сравнит / t_участника", "Rсор",
-      "Средний разряд группы", "Третий множитель: 1 − k × ((S − 1) / (N − 1))", "ID участника");
-  private static final int PLACE = 0;
-  private static final int LAST_NAME = 1;
-  private static final int FIRST_NAME = 2;
+      "Фамилия", "Имя", "Год рождения", "Разряд", "Команда", "Группа", "Текущий ранг", "Пред. ранг", "Изм. ранга",
+      "Место", "Пред. место", "Изм. места", "Ранг этого соревнования участника", "Ранг предыдущих стартов",
+      "Текущий ранг без приведения к 100", "t_сравнит / t_участника", "Rсор", "Средний разряд группы",
+      "1 − k × ((S − 1) / (N − 1))", "ID участника");
+  private static final int LAST_NAME = 0;
+  private static final int FIRST_NAME = 1;
+  private static final int BIRTH_YEAR = 2;
   private static final int SPORT_RANK = 3;
-  private static final int BIRTH_YEAR = 4;
-  private static final int RANK = 7;
-  private static final int PREVIOUS_RANK = 8;
-  private static final int RANK_CHANGE = 9;
+  private static final int GROUP = 5;
+  private static final int RANK = 6;
+  private static final int PREVIOUS_RANK = 7;
+  private static final int RANK_CHANGE = 8;
+  private static final int PLACE = 9;
   private static final int PREVIOUS_PLACE = 10;
   private static final int PLACE_CHANGE = 11;
-  private static final int WINDOW_RANKS = 12;
-  private static final int COMPETITION_RANK = 13;
+  private static final int COMPETITION_RANK = 12;
+  private static final int WINDOW_RANKS = 13;
   private static final int RAW_RANK = 14;
   private static final int TIME_RATIO = 15;
   private static final int COMPARATIVE_RANK = 16;
   private static final int GROUP_AVERAGE_SPORT_RANK = 17;
   private static final int PLACE_MULTIPLIER = 18;
   private static final int ID = 19;
+  private static final List<Integer> PREVIOUS_COLUMNS =
+      List.of(PREVIOUS_RANK, RANK_CHANGE, PREVIOUS_PLACE, PLACE_CHANGE);
 
   private static final String RANK_CHANGE_FORMAT = "+0.00;-0.00;0.00";
   private static final String PLACE_CHANGE_FORMAT = "+0;-0;\"-\"";
@@ -83,9 +98,9 @@ class RatingExcelGeneratorServiceTest {
 
   // ---------- структура листа ----------
 
-  // Заголовки идут в заданном порядке: номер, фамилия, имя, разряд — в начале; «Ранг предыдущих стартов» (M), «Ранг
-  // соревнования участника» (N), «Текущий ранг без приведения к 100» (O), детали расчёта Ri (P–S: первый множитель,
-  // Rсор, «Средний разряд группы», третий множитель) и «ID участника» (T) — в конце.
+  // Заголовки идут в заданном порядке: фамилия, имя, год рождения, разряд; место («Место») — после «Изм. ранга»;
+  // затем «Ранг этого соревнования участника» (M), «Ранг предыдущих стартов» (N), «Текущий ранг без приведения к 100»
+  // (O), детали расчёта Ri (P–S: t_сравнит / t_участника, Rсор, «Средний разряд группы», 1 − k × ...) и «ID участника» (T).
   @Test
   void headerRowHasShortTitlesWithWindowColumnAtTheEnd() throws IOException {
     Path file = generateFirstRating(RatingSheets.of(RatingSeries.FOREST, List.of(male("a", "Алексеев", "80"))));
@@ -95,7 +110,7 @@ class RatingExcelGeneratorServiceTest {
     }
   }
 
-  // Колонка N «Текущий ранг без приведения к 100» хранит ТР до нормировки: лидер листа имеет ТР 100, а сырой ТР — 101,5.
+  // Колонка «Текущий ранг без приведения к 100» хранит ТР до нормировки: лидер листа имеет ТР 100, а сырой ТР — 101,5.
   @Test
   void rawRankBeforeNormalizationIsWrittenBeforeIdColumn() throws IOException {
     RatingEntry leader = male("a", "Алексеев", "100").withRawCurrentRank(new BigDecimal("101.5"));
@@ -108,7 +123,7 @@ class RatingExcelGeneratorServiceTest {
     }
   }
 
-  // Первая строка закреплена, а также первые три столбца (номер, фамилия, имя): freezePane(колонки=3, строки=1).
+  // Первая строка закреплена, а также первые три столбца (фамилия, имя, год рождения): freezePane(колонки=3, строки=1).
   @Test
   void firstRowAndFirstThreeColumnsAreFrozen() throws IOException {
     Path file = generateFirstRating(RatingSheets.of(RatingSeries.FOREST, List.of(male("a", "Алексеев", "80"))));
@@ -122,7 +137,7 @@ class RatingExcelGeneratorServiceTest {
   }
 
   // Фильтр включён на весь диапазон таблицы: строки 1..N+1 и столбцы A..T (20 столбцов, включая детали расчёта).
-  // Для 3 участников диапазон A1:R4 (заголовок + 3 строки).
+  // Для 3 участников диапазон A1:T4 (заголовок + 3 строки).
   @Test
   void autoFilterCoversHeaderAndAllRowsOfTheSheet() throws IOException {
     Path file = generateFirstRating(RatingSheets.of(RatingSeries.FOREST,
@@ -152,7 +167,7 @@ class RatingExcelGeneratorServiceTest {
 
   // Колонка «Разряд» (D) заполняется из протокола так же, как команда: КМС пишется текстом «КМС», без разряда — пустая ячейка.
   @Test
-  void sportRankIsWrittenAfterFirstName() throws IOException {
+  void sportRankIsWrittenAfterBirthYear() throws IOException {
     RatingEntry withRank = new RatingEntry("a", "Иван", "Алексеев", 2005, "Лидер", SportRank.KMS,
         AgeGenderGroup.M21, new BigDecimal("80"), null, List.of(), null, null);
     Path file = generateFirstRating(RatingSheets.of(RatingSeries.FOREST, List.of(withRank, male("x", "Хромов", "60"))));
@@ -243,20 +258,92 @@ class RatingExcelGeneratorServiceTest {
     }
   }
 
-  // Колонка «Средний разряд группы» стоит сразу за «Rсор» и берёт средний балл разрядов группы участника из протокола
-  // (M21: 30,00). Группа без стартовавших в протоколе (M35) — ячейка пустая.
+  // Сквозной сценарий: ранг считается по протоколу (CurrentRankUpdateService), затем пишется файл.
+  // Группа M21: a и c финишировали, b не стартовал. Средний разряд группы — 30,00 и пишется только a и c
+  // (их Ri рассчитан в этом старте). b остаётся в листе из предыдущего ранга, но его ячейка пустая.
+  // История окна (3 старта, коэффициенты 1 / 0,75 / 0,5, доля лучших 0,5): ТР b = (75 + 50) / 2 = 62,50 > 0,
+  // поэтому b не исключается из листа.
   @Test
-  void groupAverageSportRankIsWrittenAfterComparativeRank() throws IOException {
-    RatingEntry runner = male("a", "Алексеев", "80");
+  void groupAverageSportRankIsWrittenOnlyForParticipantsOfThisStartInGeneratedFile() throws IOException {
+    RatingSheets previous = RatingSheets.of(RatingSeries.FOREST, List.of(
+        new RatingEntry("a", "Иван", "Алексеев", 2005, "Лидер", AgeGenderGroup.M21, new BigDecimal("80")),
+        new RatingEntry("b", "Иван", "Борисов", 2005, "Лидер", AgeGenderGroup.M21, new BigDecimal("50")),
+        new RatingEntry("c", "Иван", "Волков", 2005, "Лидер", AgeGenderGroup.M21, new BigDecimal("60"))));
+    List<RatingSheets> history = List.of(historyStart(), historyStart());
+    CompetitionProtocol protocol = new CompetitionProtocol(
+        new Competition("Тестовые соревнования", LocalDate.of(2026, 1, 1), StartType.SEPARATE, RatingSeries.FOREST,
+            CompetitionLevel.KARELIA_CLUB_CUP),
+        List.of(new GroupResults(AgeGenderGroup.M21, List.of(
+            finishedParticipant("a", 1, 600),
+            finishedParticipant("c", 2, 650),
+            new ParticipantResult("b", "Иван", "Борисов", 2005, "Лидер", ParticipantStatus.DID_NOT_START, null,
+                null)))));
+    RatingSheets updated = new CurrentRankUpdateService(
+        new RatingWindowCalculator(3, new BigDecimal("0.5"), new BigDecimal("0.5")))
+        .update(protocol, previous, history);
+
+    Path file = generateFirstRating(updated, Map.of(AgeGenderGroup.M21, new BigDecimal("30.00")));
+
+    try (XSSFWorkbook workbook = open(file)) {
+      Sheet sheet = workbook.getSheet("Мужчины");
+      assertEquals(30.0, sheet.getRow(rowOf(sheet, "a")).getCell(GROUP_AVERAGE_SPORT_RANK).getNumericCellValue(), 1e-9);
+      assertEquals(30.0, sheet.getRow(rowOf(sheet, "c")).getCell(GROUP_AVERAGE_SPORT_RANK).getNumericCellValue(), 1e-9);
+      assertTrue(isBlank(sheet.getRow(rowOf(sheet, "b")), GROUP_AVERAGE_SPORT_RANK),
+          "не стартовавший b не должен получать средний разряд группы");
+    }
+  }
+
+  private static RatingSheets historyStart() {
+    return RatingSheets.of(RatingSeries.FOREST, List.of(
+        new RatingEntry("a", "Иван", "Алексеев", 2005, "Лидер", AgeGenderGroup.M21, new BigDecimal("100"),
+            new BigDecimal("100")),
+        new RatingEntry("b", "Иван", "Борисов", 2005, "Лидер", AgeGenderGroup.M21, new BigDecimal("100"),
+            new BigDecimal("100")),
+        new RatingEntry("c", "Иван", "Волков", 2005, "Лидер", AgeGenderGroup.M21, new BigDecimal("100"),
+            new BigDecimal("100"))));
+  }
+
+  private static ParticipantResult finishedParticipant(String id, int place, long seconds) {
+    return new ParticipantResult(id, "Иван", "Иванов", 2005, "Лидер", ParticipantStatus.FINISHED, place,
+        Duration.ofSeconds(seconds));
+  }
+
+  private static int rowOf(Sheet sheet, String participantId) {
+    for (int index = 1; index <= sheet.getLastRowNum(); index++) {
+      Row row = sheet.getRow(index);
+      if (row != null && participantId.equals(textOf(row.getCell(RatingColumn.PARTICIPANT_ID.ordinal())))) {
+        return index;
+      }
+    }
+    throw new AssertionError("В листе нет участника " + participantId);
+  }
+
+  private static String textOf(Cell cell) {
+    return cell == null ? "" : cell.getStringCellValue();
+  }
+
+  // Колонка «Средний разряд группы» стоит сразу за «Rсор» и берёт средний балл разрядов группы участника из протокола
+  // (M21: 30,00). Пишется только участникам, принявшим участие в этом старте (у них есть расчёт Ri в calculationDetails).
+  // Не стартовавший участник M21 имеет «Rсор» 0,00 без расчёта Ri — ячейка среднего разряда пустая;
+  // группа M35 без стартовавших в протоколе — ячейка пустая.
+  @Test
+  void groupAverageSportRankIsWrittenOnlyForParticipantsOfThisStart() throws IOException {
+    RatingEntry runner = new RatingEntry("a", "Иван", "Алексеев", 2005, "Лидер", AgeGenderGroup.M21,
+        new BigDecimal("80"), new BigDecimal("80"))
+        .withCalculationDetails(new RankCalculationDetails(BigDecimal.ONE, new BigDecimal("80"), BigDecimal.ONE));
+    RatingEntry notStarted = new RatingEntry("b", "Иван", "Петров", 2005, "Лидер", AgeGenderGroup.M21,
+        new BigDecimal("70"), BigDecimal.ZERO);
     RatingEntry otherGroup = new RatingEntry("x", "Иван", "Хромов", 2005, "Лидер", AgeGenderGroup.M35,
         new BigDecimal("60"));
-    Path file = generateFirstRating(RatingSheets.of(RatingSeries.FOREST, List.of(runner, otherGroup)),
+    Path file = generateFirstRating(
+        RatingSheets.of(RatingSeries.FOREST, List.of(runner, notStarted, otherGroup)),
         Map.of(AgeGenderGroup.M21, new BigDecimal("30.00")));
 
     try (XSSFWorkbook workbook = open(file)) {
       Sheet sheet = workbook.getSheet("Мужчины");
       assertEquals(30.0, sheet.getRow(1).getCell(GROUP_AVERAGE_SPORT_RANK).getNumericCellValue(), 1e-9);
       assertTrue(isBlank(sheet.getRow(2), GROUP_AVERAGE_SPORT_RANK));
+      assertTrue(isBlank(sheet.getRow(3), GROUP_AVERAGE_SPORT_RANK));
     }
   }
 
@@ -295,7 +382,7 @@ class RatingExcelGeneratorServiceTest {
     try (XSSFWorkbook workbook = open(file)) {
       Sheet sheet = workbook.getSheet("Мужчины");
       for (int index = 1; index <= 2; index++) {
-        for (int column = PREVIOUS_RANK; column <= PLACE_CHANGE; column++) {
+        for (int column : PREVIOUS_COLUMNS) {
           assertTrue(isBlank(sheet.getRow(index), column), "Столбец " + column + " должен быть пуст");
         }
       }
@@ -337,7 +424,7 @@ class RatingExcelGeneratorServiceTest {
     try (XSSFWorkbook workbook = open(file)) {
       Row newcomer = workbook.getSheet("Мужчины").getRow(2);
       assertEquals("Громов", newcomer.getCell(LAST_NAME).getStringCellValue());
-      for (int column = PREVIOUS_RANK; column <= PLACE_CHANGE; column++) {
+      for (int column : PREVIOUS_COLUMNS) {
         assertTrue(isBlank(newcomer, column), "Столбец " + column + " должен быть пуст у нового участника");
       }
     }
@@ -494,6 +581,63 @@ class RatingExcelGeneratorServiceTest {
     }
   }
 
+  // ---------- разделитель и группы ----------
+
+  // Разделитель: жирная верхняя граница во всех столбцах таблицы перед первым участником с рангом ниже 50.
+  // Сортировка по рангу: 80 (строка 1), 50 (строка 2), 49,99 (строка 3), 20 (строка 4). Ранг 50,00 не ниже 50,
+  // поэтому граница ставится над строкой 3, а не над строкой 2.
+  @Test
+  void thickSeparatorIsDrawnAboveFirstRankBelowFiftyAcrossAllColumns() throws IOException {
+    Path file = generateFirstRating(RatingSheets.of(RatingSeries.FOREST, List.of(
+        male("a", "Алексеев", "80"), male("x", "Хромов", "50"), male("b", "Беляев", "49.99"),
+        male("c", "Громов", "20"))));
+
+    try (XSSFWorkbook workbook = open(file)) {
+      Sheet sheet = workbook.getSheet("Мужчины");
+      for (int column = 0; column < HEADERS.size(); column++) {
+        assertEquals(BorderStyle.THICK, sheet.getRow(3).getCell(column).getCellStyle().getBorderTop(),
+            "Столбец " + column + " под разделителем");
+        assertNotEquals(BorderStyle.THICK, topBorderOf(sheet.getRow(2), column),
+            "Столбец " + column + " над разделителем не должен иметь жирной границы");
+      }
+    }
+  }
+
+  // Все ранги не ниже 50 — разделитель не нужен ни над одной строкой.
+  @Test
+  void noSeparatorWhenAllRanksAreNotBelowFifty() throws IOException {
+    Path file = generateFirstRating(RatingSheets.of(RatingSeries.FOREST,
+        List.of(male("a", "Алексеев", "80"), male("x", "Хромов", "50"))));
+
+    try (XSSFWorkbook workbook = open(file)) {
+      Sheet sheet = workbook.getSheet("Мужчины");
+      for (int column = 0; column < HEADERS.size(); column++) {
+        assertNotEquals(BorderStyle.THICK, topBorderOf(sheet.getRow(2), column), "Столбец " + column);
+      }
+    }
+  }
+
+  // Пустая ячейка POI не создаёт: отсутствующая ячейка не имеет границы.
+  private static BorderStyle topBorderOf(Row row, int column) {
+    Cell cell = row.getCell(column);
+    return cell == null ? BorderStyle.NONE : cell.getCellStyle().getBorderTop();
+  }
+
+  // Группа пишется кириллицей: М — мужчины, Ж — женщины; 21А — «21» и кириллическая «А» (как в таблице групп).
+  // Мужчины: М21 (ранг 80) и М21А (ранг 60) в порядке ранга; женщина Ж18.
+  @Test
+  void groupIsWrittenWithCyrillicGenderLetter() throws IOException {
+    Path file = generateFirstRating(RatingSheets.of(RatingSeries.FOREST, List.of(
+        male("a", "Алексеев", "80"),
+        new RatingEntry("s", "Иван", "Хромов", 2005, "Лидер", AgeGenderGroup.M21A, new BigDecimal("60")),
+        new RatingEntry("w", "Анна", "Смирнова", 2006, "Лидер", AgeGenderGroup.W18, new BigDecimal("70")))));
+
+    try (XSSFWorkbook workbook = open(file)) {
+      assertEquals(List.of("М21", "М21А"), columnValues(workbook.getSheet("Мужчины"), GROUP));
+      assertEquals(List.of("Ж18"), columnValues(workbook.getSheet("Женщины"), GROUP));
+    }
+  }
+
   // ---------- метаданные и ошибки ----------
 
   // Метаданные: зачёт и признак «первый ранг» для предыдущего файла.
@@ -507,6 +651,92 @@ class RatingExcelGeneratorServiceTest {
       assertEquals("отсутствует (первый ранг)", metadataValue(metadata, "Файл предыдущего ранга"));
     }
   }
+
+  // Таблица на листе «Метаданные» без отдельного заголовка: первая строка — названия столбцов жирным, затем строки
+  // данных; строка после последней строки таблицы пустая.
+  @Test
+  void metadataTableIsWrittenWithBoldColumnHeadersAndRows() throws IOException {
+    RatingTable table = new RatingTable(List.of("Уровни соревнования", "Коэффициент"),
+        List.of(List.of("Онежская весна", "1.05"), List.of("Клубный кубок Карелии", "1.20")));
+    RatingFileRequest request = new RatingFileRequest(
+        RatingSheets.of(RatingSeries.FOREST, List.of(male("a", "Алексеев", "80"))),
+        RatingSheets.of(RatingSeries.FOREST, List.of()),
+        eventDirectory(), null, protocolFile(), List.of(), List.of(), List.of(table));
+
+    try (XSSFWorkbook workbook = open(generator.generateRatingFile(request))) {
+      Sheet metadata = workbook.getSheet("Метаданные");
+      int header = rowIndexOf(metadata, "Уровни соревнования");
+      assertTrue(isBold(workbook, metadata.getRow(header).getCell(0)));
+      assertEquals(List.of("Уровни соревнования", "Коэффициент"), rowValues(metadata.getRow(header)));
+      assertEquals(List.of("Онежская весна", "1.05"), rowValues(metadata.getRow(header + 1)));
+      assertEquals(List.of("Клубный кубок Карелии", "1.20"), rowValues(metadata.getRow(header + 2)));
+      assertTrue(metadata.getRow(header + 3) == null || isBlank(metadata.getRow(header + 3), 0));
+    }
+  }
+
+  // Порядок листа «Метаданные»: параметры; затем две пустые строки и таблицы, между таблицами одна пустая строка;
+  // затем две пустые строки и проигнорированные результаты. Строки без ячеек в POI не создаются — getRow вернёт null.
+  @Test
+  void tablesFollowParametersAfterTwoBlankRowsAndIgnoredResultsFollowTablesAfterTwoBlankRows() throws IOException {
+    RatingTable first = new RatingTable(List.of("Первая таблица", "Значение"), List.of(List.of("а", "1")));
+    RatingTable second = new RatingTable(List.of("Вторая таблица", "Значение"), List.of(List.of("б", "2")));
+    RatingFileRequest request = new RatingFileRequest(
+        RatingSheets.of(RatingSeries.FOREST, List.of(male("a", "Алексеев", "80"))),
+        RatingSheets.of(RatingSeries.FOREST, List.of()),
+        eventDirectory(), null, protocolFile(), List.of("Проигнорированный участник"), List.of(),
+        List.of(new RatingParameter("Тип старта", "раздельный"), first, second));
+
+    try (XSSFWorkbook workbook = open(generator.generateRatingFile(request))) {
+      Sheet metadata = workbook.getSheet("Метаданные");
+      int parameter = rowIndexOf(metadata, "Тип старта");
+      assertBlankRows(metadata, parameter + 1, parameter + 2);
+      assertEquals(List.of("Первая таблица", "Значение"), rowValues(metadata.getRow(parameter + 3)));
+      assertEquals(List.of("а", "1"), rowValues(metadata.getRow(parameter + 4)));
+      assertBlankRows(metadata, parameter + 5, parameter + 5);
+      assertEquals(List.of("Вторая таблица", "Значение"), rowValues(metadata.getRow(parameter + 6)));
+      assertEquals(List.of("б", "2"), rowValues(metadata.getRow(parameter + 7)));
+      assertBlankRows(metadata, parameter + 8, parameter + 9);
+      assertEquals(List.of("Проигнорированный результат", "Проигнорированный участник"),
+          rowValues(metadata.getRow(parameter + 10)));
+    }
+  }
+
+  // Таблица t_сравнит на «Метаданные» по числу участников с результатом (application.yml: 2→2, 3→3, 5→4, 7→5):
+  // строка на каждое число от 2 до 7; при 4 берётся 3 лучших, при 6 — 4 лучших, последняя строка подписана
+  // «7 и более» (при 7 и больше — 5 лучших).
+  @Test
+  void competitionTablesFromDescriberListEveryParticipantCount() throws IOException {
+    RatingFileRequest request = new RatingFileRequest(
+        RatingSheets.of(RatingSeries.FOREST, List.of(male("a", "Алексеев", "80"))),
+        RatingSheets.of(RatingSeries.FOREST, List.of()),
+        eventDirectory(), null, protocolFile(), List.of(), List.of(),
+        RatingParametersDescriber.describe(CompetitionLevel.PRIMARY_SPORT_SCHOOL, StartType.SEPARATE, 3));
+
+    try (XSSFWorkbook workbook = open(generator.generateRatingFile(request))) {
+      Sheet metadata = workbook.getSheet("Метаданные");
+      int header = rowIndexOf(metadata, "Участников с результатом (без снятых)");
+      assertEquals(List.of("Участников с результатом (без снятых)", "Лучших для t_сравнит"),
+          rowValues(metadata.getRow(header)));
+      assertEquals(List.of("2", "2"), rowValues(metadata.getRow(header + 1)));
+      assertEquals(List.of("4", "3"), rowValues(metadata.getRow(header + 3)));
+      assertEquals(List.of("7 и более", "5"), rowValues(metadata.getRow(header + 6)));
+    }
+  }
+
+  // Заполненные столбцы листа «Метаданные» имеют ширину 8 см. При 96 пикселях на дюйм 8 см = 8 / 2,54 × 96 ≈ 302 пикселя;
+  // допуск в 2 пикселя покрывает округление ширины, которую Excel хранит в символах.
+  @Test
+  void metadataColumnsAreEightCentimetersWide() throws IOException {
+    Path file = generateFirstRating(RatingSheets.of(RatingSeries.FOREST, List.of(male("a", "Алексеев", "80"))));
+
+    try (XSSFWorkbook workbook = open(file)) {
+      Sheet metadata = workbook.getSheet("Метаданные");
+      for (int column = 0; column < 3; column++) {
+        assertEquals(302, metadata.getColumnWidthInPixels(column), 2.0, "столбец " + column);
+      }
+    }
+  }
+
 
   // Прошедшие старты окна не пишутся на лист «Метаданные»: в файле только общие параметры соревнования.
   @Test
@@ -695,11 +925,28 @@ class RatingExcelGeneratorServiceTest {
   private static int rowIndexOf(Sheet metadata, String label) {
     for (int index = 0; index <= metadata.getLastRowNum(); index++) {
       Row row = metadata.getRow(index);
-      if (row.getCell(0).getStringCellValue().equals(label)) {
+      if (row != null && row.getCell(0) != null && row.getCell(0).getStringCellValue().equals(label)) {
         return index;
       }
     }
     throw new AssertionError("В метаданных нет строки «" + label + "»");
+  }
+
+  private static void assertBlankRows(Sheet metadata, int from, int to) {
+    for (int index = from; index <= to; index++) {
+      Row row = metadata.getRow(index);
+      assertTrue(row == null || isBlank(row, 0), "строка " + (index + 1) + " должна быть пустой");
+    }
+  }
+
+  private static List<String> columnValues(Sheet sheet, int column) {
+    return java.util.stream.IntStream.rangeClosed(1, sheet.getLastRowNum())
+        .mapToObj(index -> sheet.getRow(index).getCell(column).getStringCellValue())
+        .toList();
+  }
+
+  private static boolean isBold(XSSFWorkbook workbook, Cell cell) {
+    return workbook.getFontAt(cell.getCellStyle().getFontIndex()).getBold();
   }
 
   private static boolean hasLabel(Sheet metadata, String label) {
@@ -713,6 +960,9 @@ class RatingExcelGeneratorServiceTest {
   }
 
   private static boolean isBlank(Row row, int column) {
+    if (row == null) {
+      return true;
+    }
     Cell cell = row.getCell(column);
     return cell == null || cell.getCellType() == CellType.BLANK;
   }

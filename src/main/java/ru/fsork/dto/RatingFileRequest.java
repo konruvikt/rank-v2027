@@ -28,7 +28,7 @@ public record RatingFileRequest(
     Path protocolFile,
     List<String> ignoredResults,
     List<WindowStart> windowStarts,
-    List<RatingParameter> parameters,
+    List<RatingMetadata> parameters,
     Map<AgeGenderGroup, BigDecimal> groupAverageSportRanks) {
 
   public RatingFileRequest {
@@ -48,7 +48,7 @@ public record RatingFileRequest(
 
   public RatingFileRequest(RatingSheets ratingSheets, RatingSheets previousRatingSheets, Path targetDirectory,
       Path previousRatingFile, Path protocolFile, List<String> ignoredResults, List<WindowStart> windowStarts,
-      List<RatingParameter> parameters) {
+      List<RatingMetadata> parameters) {
     this(ratingSheets, previousRatingSheets, targetDirectory, previousRatingFile, protocolFile, ignoredResults,
         windowStarts, parameters, Map.of());
   }

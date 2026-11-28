@@ -1,5 +1,8 @@
 package ru.fsork.service;
 
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import ru.fsork.dto.AgeGenderGroup;
@@ -10,6 +13,7 @@ import ru.fsork.dto.RatingSeries;
 import ru.fsork.dto.RatingSheets;
 
 import java.io.IOException;
+import java.io.OutputStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -185,17 +189,30 @@ class RatingHistoryLoaderTest {
     assertTrue(exception.getMessage().contains("Сначала рассчитайте"), exception.getMessage());
   }
 
-  // Старый кэш без колонки Ri (competitionRank = null) для обычного старта не подходит: нужен пересчёт.
+  // Участник без Ri в предыдущем старте (не стартовал) — пустая ячейка, загрузчик её принимает: в окне это 0.
   @Test
-  void previousStartWithoutCompetitionRankIsRejectedWithRecalculationHint() throws IOException {
+  void blankCompetitionRankOfNonStarterIsAcceptedInHistory() throws IOException {
     Path yearFolder = yearFolder("2026");
     writeStart(yearFolder, FIRST, entry("p1", 100, null));
+    Path current = startFolder(yearFolder, CURRENT);
+
+    RatingHistory history = threeStartWindow.load(current, RatingSeries.FOREST);
+
+    assertNull(history.starts().get(0).entries().get(0).competitionRank());
+  }
+
+  // Старый кэш без колонки Ri (файл создан до появления столбца) не подходит: в файле нет столбца, нужен пересчёт.
+  @Test
+  void startFileWithoutCompetitionRankColumnIsRejectedWithRecalculationHint() throws IOException {
+    Path yearFolder = yearFolder("2026");
+    Path firstFolder = startFolder(yearFolder, FIRST);
+    writeLegacyRatingFile(firstFolder);
     Path current = startFolder(yearFolder, CURRENT);
 
     IllegalStateException exception = assertThrows(IllegalStateException.class,
         () -> threeStartWindow.load(current, RatingSeries.FOREST));
 
-    assertTrue(exception.getMessage().contains("Ранг соревнования участника"), exception.getMessage());
+    assertTrue(exception.getMessage().contains("Ранг этого соревнования участника"), exception.getMessage());
     assertTrue(exception.getMessage().contains("пересчитайте"), exception.getMessage());
   }
 
@@ -256,6 +273,35 @@ class RatingHistoryLoaderTest {
   // Старт с протоколом и файлом ранга, рассчитанного по переданным записям.
   private void writeStart(Path yearFolder, String name, RatingEntry... entries) throws IOException {
     writeRating(startFolder(yearFolder, name), entries);
+  }
+
+  // Файл ранга без столбца «Ранг этого соревнования участника» (как до его появления): только строка p1 с текущим рангом.
+  private static void writeLegacyRatingFile(Path folder) throws IOException {
+    List<String> headers = List.of(RatingColumn.PARTICIPANT_ID.title(), RatingColumn.LAST_NAME.title(),
+        RatingColumn.FIRST_NAME.title(), RatingColumn.BIRTH_YEAR.title(), RatingColumn.TEAM.title(),
+        RatingColumn.GROUP.title(), RatingColumn.RANK.title());
+    try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+      Sheet male = workbook.createSheet("Мужчины");
+      Row header = male.createRow(0);
+      for (int column = 0; column < headers.size(); column++) {
+        header.createCell(column).setCellValue(headers.get(column));
+      }
+      Row data = male.createRow(1);
+      data.createCell(0).setCellValue("p1");
+      data.createCell(1).setCellValue("Фамилия");
+      data.createCell(2).setCellValue("Имя");
+      data.createCell(3).setCellValue(2010);
+      data.createCell(4).setCellValue("Команда");
+      data.createCell(5).setCellValue("М18");
+      data.createCell(6).setCellValue(100);
+      workbook.createSheet("Женщины");
+      Row series = workbook.createSheet("Метаданные").createRow(0);
+      series.createCell(0).setCellValue("Зачёт");
+      series.createCell(1).setCellValue(RatingSeries.FOREST.name());
+      try (OutputStream out = Files.newOutputStream(EventFolders.ratingFileOf(folder))) {
+        workbook.write(out);
+      }
+    }
   }
 
   private void writeRating(Path folder, RatingEntry... entries) {

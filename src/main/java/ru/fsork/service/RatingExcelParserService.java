@@ -42,6 +42,8 @@ public class RatingExcelParserService {
       RatingColumn.GROUP, RatingColumn.RANK);
   private static final List<RatingColumn> OPTIONAL_COLUMNS = List.of(RatingColumn.COMPETITION_RANK,
       RatingColumn.SPORT_RANK, RatingColumn.RAW_RANK);
+  // Заголовок Ri до переименования: файлы, созданные раньше, читаются через него.
+  private static final String LEGACY_COMPETITION_RANK_TITLE = "Ранг соревнования участника";
   private static final int RANK_SCALE = 2;
   private static final int HEADER_ROW = 0;
   private static final int FIRST_DATA_ROW = 1;
@@ -66,6 +68,22 @@ public class RatingExcelParserService {
       RatingSheet male = readSheet(workbook, MALE_SHEET, series, Gender.MALE);
       RatingSheet female = readSheet(workbook, FEMALE_SHEET, series, Gender.FEMALE);
       return new RatingSheets(male, female);
+    } catch (IOException e) {
+      throw new UncheckedIOException("Не удалось прочитать файл ранга " + ratingFile, e);
+    }
+  }
+
+  /**
+   * Проверяет, есть ли в файле ранга столбец «Ранг этого соревнования участника» (в том числе под прежним заголовком).
+   * Файлы, созданные до появления этого столбца, не содержат Ri и не годятся для кэша.
+   */
+  public boolean hasCompetitionRankColumn(Path ratingFile) {
+    Objects.requireNonNull(ratingFile, "Файл ранга не указан");
+    if (!Files.isRegularFile(ratingFile)) {
+      throw new IllegalArgumentException("Файл ранга не найден: " + ratingFile);
+    }
+    try (InputStream in = Files.newInputStream(ratingFile); XSSFWorkbook workbook = new XSSFWorkbook(in)) {
+      return columnsOf(sheetNamed(workbook, MALE_SHEET), MALE_SHEET).containsKey(RatingColumn.COMPETITION_RANK);
     } catch (IOException e) {
       throw new UncheckedIOException("Не удалось прочитать файл ранга " + ratingFile, e);
     }
@@ -135,6 +153,9 @@ public class RatingExcelParserService {
     }
     for (RatingColumn column : OPTIONAL_COLUMNS) {
       Integer index = indexByTitle.get(column.title());
+      if (index == null && column == RatingColumn.COMPETITION_RANK) {
+        index = indexByTitle.get(LEGACY_COMPETITION_RANK_TITLE);
+      }
       if (index != null) {
         columns.put(column, index);
       }
@@ -204,7 +225,7 @@ public class RatingExcelParserService {
 
   private static AgeGenderGroup ageGroupOf(String text, String location) {
     try {
-      return AgeGenderGroup.valueOf(text);
+      return AgeGenderGroup.ofLabel(text);
     } catch (IllegalArgumentException e) {
       throw new IllegalArgumentException("Неизвестная возрастная группа «" + text + "» в " + location, e);
     }

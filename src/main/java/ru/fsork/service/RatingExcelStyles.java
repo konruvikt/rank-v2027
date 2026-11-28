@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Supplier;
+import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.FillPatternType;
 import org.apache.poi.xssf.usermodel.XSSFCellStyle;
@@ -63,6 +64,18 @@ final class RatingExcelStyles {
 
   CellStyle placeChange(int sign) {
     return cached("placeChange" + sign, () -> numberFormat(PLACE_CHANGE_FORMAT, colorOf(sign)));
+  }
+
+  /**
+   * Копия стиля ячейки с толстой верхней границей: разделитель между рангами выше и ниже 50.0.
+   */
+  CellStyle withThickTopBorder(CellStyle base) {
+    return cached("thickTop" + base.getIndex(), () -> {
+      CellStyle style = workbook.createCellStyle();
+      style.cloneStyleFrom(base);
+      style.setBorderTop(BorderStyle.THICK);
+      return style;
+    });
   }
 
   private static Color colorOf(int sign) {

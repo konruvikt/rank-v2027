@@ -148,7 +148,7 @@ public class CurrentRankUpdateService {
 
   private static BigDecimal competitionRankOf(String participantId, Map<String, RatingEntry> comparativeEntries) {
     RatingEntry comparative = comparativeEntries.get(participantId);
-    return comparative == null ? NO_COMPETITION_RANK : comparative.currentRank();
+    return comparative == null ? null : comparative.currentRank();
   }
 
   private static RankCalculationDetails detailsOf(String participantId, Map<String, RatingEntry> comparativeEntries) {

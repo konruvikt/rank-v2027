@@ -6,5 +6,5 @@ package ru.fsork.dto;
  * @param label название параметра, например «Коэффициент статуса»
  * @param value значение параметра, например «0.85»
  */
-public record RatingParameter(String label, String value) {
+public record RatingParameter(String label, String value) implements RatingMetadata {
 }

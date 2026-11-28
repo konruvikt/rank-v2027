@@ -1,5 +1,7 @@
 package ru.fsork.dto;
 
+import java.util.Arrays;
+
 /**
  * Возрастная группа участника: мужская (M) или женская (W) с указанной возрастной группой {@link AgeGroup}.
  */
@@ -55,6 +57,25 @@ public enum AgeGenderGroup {
 
   public AgeGroup ageGroup() {
     return ageGroup;
+  }
+
+  /**
+   * Обозначение группы в листе ранга: пол и возраст, например «М21А» или «Ж18».
+   */
+  public String label() {
+    return gender.label() + ageGroup.label();
+  }
+
+  /**
+   * Находит группу по обозначению листа ранга («М21А») или по латинскому имени из файлов прежних версий («M21A»).
+   *
+   * @throws IllegalArgumentException если группа с таким обозначением не найдена
+   */
+  public static AgeGenderGroup ofLabel(String text) {
+    return Arrays.stream(values())
+        .filter(group -> group.label().equals(text) || group.name().equals(text))
+        .findFirst()
+        .orElseThrow(() -> new IllegalArgumentException("Неизвестная возрастная группа «" + text + "»"));
   }
 
   public int age() {

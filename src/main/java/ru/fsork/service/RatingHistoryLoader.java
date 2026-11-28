@@ -105,12 +105,12 @@ public class RatingHistoryLoader {
       throw new IllegalStateException("Сначала рассчитайте ранг старта «" + EventFolders.nameOf(folder)
           + "»: нет файла «" + EventFolders.nameOf(file) + "»");
     }
-    RatingSheets sheets = ratingParser.parse(file, series);
-    if (sheets.entries().stream().anyMatch(entry -> entry.competitionRank() == null)) {
+    if (!ratingParser.hasCompetitionRankColumn(file)) {
       throw new IllegalStateException("В файле ранга «" + EventFolders.nameOf(file)
-          + "» нет значения «Ранг соревнования участника» у части участников: пересчитайте старт «"
+          + "» нет столбца «Ранг этого соревнования участника» (файл создан до его появления): пересчитайте старт «"
           + EventFolders.nameOf(folder) + "»");
     }
+    RatingSheets sheets = ratingParser.parse(file, series);
     return new StartRating(EventFolders.nameOf(folder), sheets, file);
   }
 

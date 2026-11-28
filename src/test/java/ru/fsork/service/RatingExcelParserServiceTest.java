@@ -1,6 +1,7 @@
 package ru.fsork.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -49,8 +50,8 @@ class RatingExcelParserServiceTest {
   @Test
   void readsMaleAndFemaleEntriesWithIdsNamesYearsTeamsGroupsAndRanks() throws IOException {
     Path file = writeRatingFile(tempDir.resolve("rating.xlsx"), "FOREST", HEADERS,
-        List.<Object[]>of(rowOf(HEADERS, "m-1", "Иванов", "Иван", 2010, "Лидер", "M14", 61.38)),
-        List.<Object[]>of(rowOf(HEADERS, "w-1", "Смирнова", "Мария", null, "", "W18", 90)));
+        List.<Object[]>of(rowOf(HEADERS, "m-1", "Иванов", "Иван", 2010, "Лидер", "М14", 61.38)),
+        List.<Object[]>of(rowOf(HEADERS, "w-1", "Смирнова", "Мария", null, "", "Ж18", 90)));
 
     RatingSheets sheets = service.parse(file, RatingSeries.FOREST);
 
@@ -58,6 +59,33 @@ class RatingExcelParserServiceTest {
         new BigDecimal("61.38"))), sheets.male().entries());
     assertEquals(List.of(new RatingEntry("w-1", "Мария", "Смирнова", null, "", AgeGenderGroup.W18,
         new BigDecimal("90.00"))), sheets.female().entries());
+  }
+
+  // Группы в файлах до перехода на кириллицу записаны латиницей (M21A); они читаются так же, как «М21А».
+  @Test
+  void latinGroupNamesOfOlderFilesAreStillRead() throws IOException {
+    Path file = writeRatingFile(tempDir.resolve("rating.xlsx"), "FOREST", HEADERS,
+        List.<Object[]>of(rowOf(HEADERS, "m-1", "Иванов", "Иван", 2010, "Лидер", "M21A", 61.38)), List.of());
+
+    RatingSheets sheets = service.parse(file, RatingSeries.FOREST);
+
+    assertEquals(AgeGenderGroup.M21A, sheets.male().entries().get(0).group());
+  }
+
+  // Файлы рангов, созданные до переименования, содержат столбец «Ранг соревнования участника» (Ri = 120,00).
+  // Он читается как тот же Ri, иначе кэш предыдущего старта считается отсутствующим.
+  @Test
+  void competitionRankOfOlderFilesWithLegacyTitleIsStillRead() throws IOException {
+    List<String> legacyHeaders = List.of(RatingColumn.PLACE.title(), RatingColumn.LAST_NAME.title(),
+        RatingColumn.FIRST_NAME.title(), RatingColumn.BIRTH_YEAR.title(), RatingColumn.TEAM.title(),
+        RatingColumn.GROUP.title(), RatingColumn.RANK.title(), "Ранг соревнования участника",
+        RatingColumn.PARTICIPANT_ID.title());
+    Path file = writeRatingFile(tempDir.resolve("legacy.xlsx"), "FOREST", legacyHeaders,
+        List.<Object[]>of(new Object[] {1, "Иванов", "Иван", 2010, "Лидер", "М14", 100, 120, "m-1"}), List.of());
+
+    RatingSheets sheets = service.parse(file, RatingSeries.FOREST);
+
+    assertEquals(new BigDecimal("120.00"), sheets.male().entries().get(0).competitionRank());
   }
 
   // Столбцы читаются по заголовкам, а не по позициям: старый макет, где «ID участника» стоит во втором столбце
@@ -227,6 +255,18 @@ class RatingExcelParserServiceTest {
 
     assertEquals(new BigDecimal("137.50"), read.male().entries().get(0).rawCurrentRank());
     assertNull(read.female().entries().get(0).rawCurrentRank());
+  }
+
+  // Столбец Ri определяется по заголовку: файл без него (созданный до появления Ri) распознаётся, файл с ним — нет.
+  @Test
+  void hasCompetitionRankColumnDetectsFilesWithoutIt() throws IOException {
+    Path withoutRank = writeRatingFile(tempDir.resolve("no_ri.xlsx"), "FOREST", HEADERS, List.of(), List.of());
+    List<String> withRankHeaders = new java.util.ArrayList<>(HEADERS);
+    withRankHeaders.add(RatingColumn.COMPETITION_RANK.title());
+    Path withRank = writeRatingFile(tempDir.resolve("ri.xlsx"), "FOREST", withRankHeaders, List.of(), List.of());
+
+    assertFalse(service.hasCompetitionRankColumn(withoutRank));
+    assertTrue(service.hasCompetitionRankColumn(withRank));
   }
 
   private Path writeRatingFile(Path file, String seriesName, List<String> headers, List<Object[]> maleRows,

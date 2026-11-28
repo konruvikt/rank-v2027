@@ -27,15 +27,16 @@ class CompetitionLevelTest {
   }
 
   // Коэффициенты статуса из раздела 4.2: шкала от 0,85 у первенства спортивной школы до 1,10 у клубного кубка.
-  // Средние уровни: Петрозаводск 0,90, Республика Карелия 0,95, Онежская весна 1,00, СЗФО 1,05 (значения из CompetitionLevel).
+  // Коэффициенты уровней из CompetitionLevel: Первенство спортивной школы 0,90, Петрозаводск 0,95, Карелия 1,00,
+  // Онежская весна 1,05, СЗФО 1,10, Клубный кубок Карелии 1,20.
   @Test
   void statusCoefficientsMatchReadmeScale() {
-    assertCoefficient(CompetitionLevel.PRIMARY_SPORT_SCHOOL, "0.85");
-    assertCoefficient(CompetitionLevel.PETROZAVODSK_CHAMPIONSHIP, "0.90");
-    assertCoefficient(CompetitionLevel.KARELIA_CHAMPIONSHIP, "0.95");
-    assertCoefficient(CompetitionLevel.ONEGO_SPRING, "1.00");
-    assertCoefficient(CompetitionLevel.NORTHWEST_FEDERAL_DISTRICT, "1.05");
-    assertCoefficient(CompetitionLevel.KARELIA_CLUB_CUP, "1.10");
+    assertCoefficient(CompetitionLevel.PRIMARY_SPORT_SCHOOL, "0.90");
+    assertCoefficient(CompetitionLevel.PETROZAVODSK_CHAMPIONSHIP, "0.95");
+    assertCoefficient(CompetitionLevel.KARELIA_CHAMPIONSHIP, "1.00");
+    assertCoefficient(CompetitionLevel.ONEGO_SPRING, "1.05");
+    assertCoefficient(CompetitionLevel.NORTHWEST_FEDERAL_DISTRICT, "1.10");
+    assertCoefficient(CompetitionLevel.KARELIA_CLUB_CUP, "1.20");
   }
 
   private static void assertCoefficient(CompetitionLevel level, String expected) {

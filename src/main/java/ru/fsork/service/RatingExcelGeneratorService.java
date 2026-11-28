@@ -12,6 +12,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -21,7 +22,6 @@ import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.Row;
@@ -32,11 +32,13 @@ import ru.fsork.dto.AgeGenderGroup;
 import ru.fsork.dto.Gender;
 import ru.fsork.dto.RatingEntry;
 import ru.fsork.dto.RatingFileRequest;
+import ru.fsork.dto.RatingMetadata;
 import ru.fsork.dto.RatingParameter;
 import ru.fsork.dto.RankCalculationDetails;
 import ru.fsork.dto.RatingSeries;
 import ru.fsork.dto.RatingSheet;
 import ru.fsork.dto.RatingSheets;
+import ru.fsork.dto.RatingTable;
 import ru.fsork.dto.WindowRank;
 import ru.fsork.dto.WindowStart;
 
@@ -59,6 +61,16 @@ public class RatingExcelGeneratorService {
   private static final String WINDOW_RANK_SEPARATOR = "х";
   private static final int FROZEN_COLUMNS = 3;
   private static final int FROZEN_ROWS = 1;
+  private static final int METADATA_COLUMNS = 3;
+  private static final double METADATA_COLUMN_WIDTH_CM = 8;
+  private static final double CM_PER_INCH = 2.54;
+  private static final double PIXELS_PER_INCH = 96;
+  private static final double DIGIT_WIDTH_PIXELS = 7;
+  private static final int WIDTH_UNITS_PER_CHARACTER = 256;
+  private static final int METADATA_GAP_BEFORE_BLOCK = 2;
+  private static final int METADATA_GAP_BETWEEN_TABLES = 1;
+  // Разделитель ставится перед первым участником, чей ранг по округлённому значению ниже 50.0.
+  private static final BigDecimal SEPARATOR_RANK = new BigDecimal("50.0");
   private static final Comparator<RatingEntry> BY_RANK_DESC = Comparator
       .comparing(RatingEntry::currentRank, Comparator.reverseOrder())
       .thenComparing(RatingEntry::lastName)
@@ -105,11 +117,11 @@ public class RatingExcelGeneratorService {
     }
     LocalDate eventDate = eventDateOf(targetDirectory);
     String generatedAt = LocalDateTime.now(clock).format(GENERATED_AT_FORMAT);
-    List<MetadataItem> metadata = metadataOf(ratingSheets, targetDirectory, eventDate,
-        previousRatingFile, request.protocolFile(), generatedAt, request.ignoredResults(),
-        request.parameters());
+    List<RatingMetadata> metadata = metadataOf(ratingSheets, targetDirectory, eventDate,
+        previousRatingFile, request.protocolFile(), generatedAt, request.parameters());
     Path file = targetDirectory.resolve(fileName(eventDate));
-    writeWorkbook(file, ratingSheets, previousSheets, metadata, request.groupAverageSportRanks());
+    writeWorkbook(file, ratingSheets, previousSheets, metadata, request.ignoredResults(),
+        request.groupAverageSportRanks());
     return file;
   }
 
@@ -150,26 +162,22 @@ public class RatingExcelGeneratorService {
         .toList();
   }
 
-  private static List<MetadataItem> metadataOf(RatingSheets ratingSheets, Path targetDirectory, LocalDate eventDate,
-      Path previousRatingFile, Path protocolFile, String generatedAt, List<String> ignoredResults,
-      List<RatingParameter> parameters) {
-    return Stream.concat(
-            Stream.concat(
-                Stream.of(
-                    new MetadataItem("Дата и время генерации", generatedAt),
-                    new MetadataItem("Соревнование", folderNameOf(targetDirectory)),
-                    new MetadataItem("Дата соревнования", eventDate.format(DISPLAY_DATE_FORMAT)),
-                    new MetadataItem("Зачёт", ratingSheets.series().name()),
-                    new MetadataItem("Файл протокола", protocolFile.getFileName().toString()),
-                    new MetadataItem("Файл предыдущего ранга",
-                        previousRatingFile == null ? NO_PREVIOUS_RATING : previousRatingFile.getFileName().toString())),
-                parameters.stream().map(parameter -> new MetadataItem(parameter.label(), parameter.value()))),
-            ignoredResults.stream().map(message -> new MetadataItem(IGNORED_RESULT_LABEL, message)))
-        .toList();
+  private static List<RatingMetadata> metadataOf(RatingSheets ratingSheets, Path targetDirectory, LocalDate eventDate,
+      Path previousRatingFile, Path protocolFile, String generatedAt, List<RatingMetadata> parameters) {
+    List<RatingMetadata> metadata = new ArrayList<>(List.of(
+        new RatingParameter("Дата и время генерации", generatedAt),
+        new RatingParameter("Соревнование", folderNameOf(targetDirectory)),
+        new RatingParameter("Дата соревнования", eventDate.format(DISPLAY_DATE_FORMAT)),
+        new RatingParameter("Зачёт", ratingSheets.series().name()),
+        new RatingParameter("Файл протокола", protocolFile.getFileName().toString()),
+        new RatingParameter("Файл предыдущего ранга",
+            previousRatingFile == null ? NO_PREVIOUS_RATING : previousRatingFile.getFileName().toString())));
+    metadata.addAll(parameters);
+    return metadata;
   }
 
   private static void writeWorkbook(Path file, RatingSheets ratingSheets, RatingSheets previousSheets,
-      List<MetadataItem> metadata, Map<AgeGenderGroup, BigDecimal> groupAverageSportRanks) {
+      List<RatingMetadata> metadata, List<String> ignoredResults, Map<AgeGenderGroup, BigDecimal> groupAverageSportRanks) {
     try (XSSFWorkbook workbook = new XSSFWorkbook();
          OutputStream out = Files.newOutputStream(file)) {
       RatingExcelStyles styles = new RatingExcelStyles(workbook);
@@ -178,7 +186,7 @@ public class RatingExcelGeneratorService {
         writeRatingSheet(sheet, ratingSheets.sheetOf(gender), previousSheets.sheetOf(gender),
             ratingSheets.series(), styles, groupAverageSportRanks);
       }
-      writeMetadata(workbook.createSheet(METADATA_SHEET_NAME), metadata, styles.header());
+      writeMetadata(workbook.createSheet(METADATA_SHEET_NAME), metadata, ignoredResults, styles.header());
       workbook.write(out);
     } catch (IOException e) {
       throw new UncheckedIOException("Не удалось записать файл ранга " + file, e);
@@ -195,9 +203,37 @@ public class RatingExcelGeneratorService {
       writeEntry(sheet.createRow(place), place, sortedEntries.get(index), previousById,
           sortedEntries.size(), series, styles, groupAverageSportRanks);
     }
+    int separatorPlace = separatorPlaceOf(sortedEntries);
+    if (separatorPlace > 0) {
+      applyThickTopBorder(sheet.getRow(separatorPlace), styles);
+    }
     sheet.createFreezePane(FROZEN_COLUMNS, FROZEN_ROWS);
     sheet.setAutoFilter(new CellRangeAddress(0, sortedEntries.size(), 0, RatingColumn.values().length - 1));
     autoSizeColumns(sheet, RatingColumn.values().length);
+  }
+
+  /**
+   * Место первого участника с рангом ниже 50.0, перед которым проводится разделитель; 0, если разделитель не нужен.
+   * Первый участник разделителя не получает: над ним не с чем разделять.
+   */
+  private static int separatorPlaceOf(List<RatingEntry> sortedEntries) {
+    for (int index = 1; index < sortedEntries.size(); index++) {
+      if (roundedRank(sortedEntries.get(index)).compareTo(SEPARATOR_RANK) < 0) {
+        return index + 1;
+      }
+    }
+    return 0;
+  }
+
+  private static BigDecimal roundedRank(RatingEntry entry) {
+    return entry.currentRank().setScale(RANK_SCALE, RoundingMode.HALF_UP);
+  }
+
+  private static void applyThickTopBorder(Row row, RatingExcelStyles styles) {
+    for (RatingColumn column : RatingColumn.values()) {
+      Cell cell = row.getCell(column.ordinal(), Row.MissingCellPolicy.CREATE_NULL_AS_BLANK);
+      cell.setCellStyle(styles.withThickTopBorder(cell.getCellStyle()));
+    }
   }
 
   private static Map<String, PreviousStanding> previousStandingsOf(RatingSheet previousSheet) {
@@ -231,15 +267,15 @@ public class RatingExcelGeneratorService {
     setNumber(row, RatingColumn.PLACE, place);
     setText(row, RatingColumn.LAST_NAME, capitalized(entry.lastName()));
     setText(row, RatingColumn.FIRST_NAME, capitalized(entry.firstName()));
-    if (entry.sportRank() != null) {
-      setText(row, RatingColumn.SPORT_RANK, entry.sportRank().label());
-    }
     if (entry.birthYear() != null) {
       setNumber(row, RatingColumn.BIRTH_YEAR, entry.birthYear());
     }
+    if (entry.sportRank() != null) {
+      setText(row, RatingColumn.SPORT_RANK, entry.sportRank().label());
+    }
     setText(row, RatingColumn.TEAM, entry.team());
-    setText(row, RatingColumn.GROUP, entry.group().name());
-    BigDecimal rank = entry.currentRank().setScale(RANK_SCALE, RoundingMode.HALF_UP);
+    setText(row, RatingColumn.GROUP, entry.group().label());
+    BigDecimal rank = roundedRank(entry);
     Cell rankCell = setNumber(row, RatingColumn.RANK, rank.doubleValue());
     rankCell.setCellStyle(styles.rank(series, RankGradient.positionOf(place, participants)));
     PreviousStanding previous = previousById.get(entry.participantId());
@@ -252,7 +288,7 @@ public class RatingExcelGeneratorService {
       competitionRankCell.setCellValue(competitionRank.doubleValue());
     }
     BigDecimal groupAverageSportRank = groupAverageSportRanks.get(entry.group());
-    if (groupAverageSportRank != null) {
+    if (groupAverageSportRank != null && entry.calculationDetails() != null) {
       setNumber(row, RatingColumn.GROUP_AVERAGE_SPORT_RANK, groupAverageSportRank.doubleValue());
     }
     setText(row, RatingColumn.PARTICIPANT_ID, entry.participantId());
@@ -317,16 +353,85 @@ public class RatingExcelGeneratorService {
     row.createCell(column.ordinal()).setCellValue(value);
   }
 
-  private static void writeMetadata(Sheet sheet, List<MetadataItem> metadata, CellStyle labelStyle) {
-    for (int index = 0; index < metadata.size(); index++) {
-      MetadataItem item = metadata.get(index);
-      Row row = sheet.createRow(index);
-      Cell label = row.createCell(0);
-      label.setCellValue(item.label());
-      label.setCellStyle(labelStyle);
-      row.createCell(1).setCellValue(item.value());
+  // Порядок листа «Метаданные»: параметры; две пустые строки перед таблицами, одна — между таблицами; две пустые
+  // строки перед проигнорированными результатами.
+  private static void writeMetadata(Sheet sheet, List<RatingMetadata> metadata, List<String> ignoredResults,
+      CellStyle boldStyle) {
+    int rowIndex = 0;
+    for (RatingParameter parameter : parametersOf(metadata)) {
+      rowIndex = writeParameter(sheet, rowIndex, parameter, boldStyle);
     }
-    autoSizeColumns(sheet, 2);
+    List<RatingTable> tables = tablesOf(metadata);
+    if (!tables.isEmpty()) {
+      rowIndex += METADATA_GAP_BEFORE_BLOCK;
+    }
+    for (int index = 0; index < tables.size(); index++) {
+      if (index > 0) {
+        rowIndex += METADATA_GAP_BETWEEN_TABLES;
+      }
+      rowIndex = writeTable(sheet, rowIndex, tables.get(index), boldStyle);
+    }
+    if (!ignoredResults.isEmpty()) {
+      rowIndex += METADATA_GAP_BEFORE_BLOCK;
+    }
+    for (String message : ignoredResults) {
+      rowIndex = writeParameter(sheet, rowIndex, new RatingParameter(IGNORED_RESULT_LABEL, message), boldStyle);
+    }
+    setMetadataColumnWidths(sheet);
+  }
+
+  private static List<RatingParameter> parametersOf(List<RatingMetadata> metadata) {
+    return metadata.stream()
+        .filter(RatingParameter.class::isInstance)
+        .map(RatingParameter.class::cast)
+        .toList();
+  }
+
+  private static List<RatingTable> tablesOf(List<RatingMetadata> metadata) {
+    return metadata.stream()
+        .filter(RatingTable.class::isInstance)
+        .map(RatingTable.class::cast)
+        .toList();
+  }
+
+  private static int writeParameter(Sheet sheet, int rowIndex, RatingParameter parameter, CellStyle boldStyle) {
+    Row row = sheet.createRow(rowIndex);
+    Cell label = row.createCell(0);
+    label.setCellValue(parameter.label());
+    label.setCellStyle(boldStyle);
+    row.createCell(1).setCellValue(parameter.value());
+    return rowIndex + 1;
+  }
+
+  /**
+   * Таблица без заголовка: первая строка — названия столбцов жирным, затем строки данных.
+   */
+  private static int writeTable(Sheet sheet, int rowIndex, RatingTable table, CellStyle boldStyle) {
+    int next = rowIndex;
+    writeCells(sheet.createRow(next++), table.headers(), boldStyle);
+    for (List<String> cells : table.rows()) {
+      writeCells(sheet.createRow(next++), cells, null);
+    }
+    return next;
+  }
+
+  private static void writeCells(Row row, List<String> values, CellStyle style) {
+    for (int column = 0; column < values.size(); column++) {
+      Cell cell = row.createCell(column);
+      cell.setCellValue(values.get(column));
+      if (style != null) {
+        cell.setCellStyle(style);
+      }
+    }
+  }
+
+  // Excel хранит ширину столбца в символах Calibri 11 (7 пикселей на символ) вместе с отступами, поэтому пиксели делятся на 7.
+  private static void setMetadataColumnWidths(Sheet sheet) {
+    double pixels = METADATA_COLUMN_WIDTH_CM / CM_PER_INCH * PIXELS_PER_INCH;
+    int width = (int) Math.round(pixels / DIGIT_WIDTH_PIXELS * WIDTH_UNITS_PER_CHARACTER);
+    for (int column = 0; column < METADATA_COLUMNS; column++) {
+      sheet.setColumnWidth(column, width);
+    }
   }
 
   private static void autoSizeColumns(Sheet sheet, int columnCount) {
@@ -336,8 +441,5 @@ public class RatingExcelGeneratorService {
   }
 
   private record PreviousStanding(BigDecimal rank, int place) {
-  }
-
-  private record MetadataItem(String label, String value) {
   }
 }

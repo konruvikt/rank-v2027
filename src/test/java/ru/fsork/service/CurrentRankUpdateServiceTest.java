@@ -35,7 +35,7 @@ class CurrentRankUpdateServiceTest {
   private final CurrentRankUpdateService service = new CurrentRankUpdateService(
       new RatingWindowCalculator(3, new BigDecimal("0.5"), new BigDecimal("0.5")));
 
-  // p1 не выступал в текущем старте: его Ri = 0. История (от старого к новому): Ri 100 и Ri 100.
+  // p1 не выступал в текущем старте: его Ri пустой (null), а в окне он учитывается как 0. История (от старого к новому): Ri 100 и Ri 100.
   // Окно (от нового к старому): текущий 0 × 1; предыдущий 100 × 0,75 = 75; самый старый 100 × 0,5 = 50.
   // n = ceil(0,5 × 3) = 2 → лучшие 75 и 50 → сырой ТР = (75 + 50) / 2 = 62,50. Единственный участник листа — лидер → ТР = 100,00.
   @Test
@@ -49,7 +49,7 @@ class CurrentRankUpdateServiceTest {
 
     assertEquals(List.of("100.00х0.75", "100.00х0.50"), formattedWindowRanksOf(result, "p1"));
     assertEquals(new BigDecimal("100.00"), rankOf(result, "p1"));
-    assertEquals(new BigDecimal("0.00"), competitionRankOf(result, "p1"));
+    assertNull(competitionRankOf(result, "p1"));
   }
 
   // Один стартовавший финишёр M18 (остальных в группе нет): Ri = неприведённый ТР из предыдущего старта = 100,00, без Rсор.
